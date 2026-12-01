@@ -105,8 +105,8 @@ export async function buildSlipDocs(r: ReceiptData, o: SlipOptions = {}): Promis
   let qr: string | null = null;
   if (r.qr && o.customer !== false) { try { qr = await (await import("qrcode")).toString(r.qr, { type: "svg", margin: 0, width: 120 }); } catch { qr = null; } }
   const wrap = (body: string) => `<!doctype html><html><head><meta charset="utf-8"><title>Order ${esc(r.orderNo)}</title><style>${css(s)}</style></head><body>${body}</body></html>`;
-  // A delivery sale prints three slips: kitchen, customer and rider (the rider slip only on a fresh sale or when asked for).
-  const rider = o.rider ?? (r.type === "delivery" && o.kitchen !== false && !o.changes);
+  // The rider slip is switched off for now (shop's request): delivery prints kitchen + customer only. Pass rider: true to print one.
+  const rider = o.rider ?? false;
   const slips = [o.ruler ? rulerSlip(s) : "", o.kitchen !== false || o.changes ? kitchenSlip(r, o.changes) : "", o.customer !== false ? customerSlip(r, qr) : "", rider ? riderSlip(r) : ""];
   return slips.filter(Boolean).map(wrap);
 }

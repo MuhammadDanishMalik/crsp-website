@@ -261,7 +261,8 @@ export function PayDialog({ menu, me, offline, online, onClose, onFinished }: { 
           <label htmlFor="delivery-charge" className="font-semibold">Delivery charge (Rs)</label>
           <Input id="delivery-charge" inputMode="numeric" className="w-32 text-lg font-bold" value={String(deliveryCharge / 100)}
             onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "") || 0); cart.set({ deliveryCharge: Math.min(n, 500) * 100 }); }} />
-          <button type="button" onClick={() => cart.set({ deliveryCharge: null })} className="text-sm text-muted underline">Reset (Rs 100 on orders of Rs 1000 or more)</button>
+          <button type="button" onClick={() => cart.set({ deliveryCharge: 0 })} className="h-12 rounded-xl border border-border px-4 text-sm font-semibold text-danger hover:bg-surface">Remove charge</button>
+          <button type="button" onClick={() => cart.set({ deliveryCharge: null })} className="text-sm text-muted underline">Auto (Rs 100 below Rs 1000, free from Rs 1000)</button>
         </div>
       )}
       <div className="mb-2 rounded-2xl border border-border bg-surface-2 p-1.5">
