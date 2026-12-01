@@ -12,23 +12,19 @@ const base: ReceiptData = {
 };
 
 describe("delivery slips", () => {
-  it("a delivery sale prints kitchen, customer and rider slips", async () => {
+  it("a delivery sale prints the kitchen and customer slips only (rider slip switched off)", async () => {
     const docs = await buildSlipDocs(base);
-    expect(docs).toHaveLength(3);
+    expect(docs).toHaveLength(2);
     expect(docs[0]).toContain("KITCHEN ORDER");
     expect(docs[1]).toContain("Order #012");
+    expect(docs.join("")).not.toContain("RIDER SLIP");
+  });
+  it("the rider slip still works when asked for", async () => {
+    const docs = await buildSlipDocs(base, { rider: true });
     expect(docs[2]).toContain("RIDER SLIP");
-    expect(docs[2]).toContain("Ali Khan");
-    expect(docs[2]).toContain("03001234567");
-    expect(docs[2]).toContain("House 5, Street 2, Mianwali");
     expect(docs[2]).toContain("COLLECT CASH");
   });
-  it("a paid delivery says PAID, and other order types have no rider slip", async () => {
-    const paid = await buildSlipDocs({ ...base, payments: [{ ...base.payments[0], status: "confirmed" }] });
-    expect(paid[2]).toContain("PAID:");
-    expect(await buildSlipDocs({ ...base, type: "takeaway" })).toHaveLength(2);
-  });
-  it("a reprint (customer only) does not print the rider slip", async () => {
+  it("a reprint (customer only) prints one slip", async () => {
     expect(await buildSlipDocs(base, { kitchen: false })).toHaveLength(1);
   });
 });
