@@ -1,5 +1,6 @@
 "use client";
-import { Bricolage_Grotesque } from "next/font/google";
+import { Poppins } from "next/font/google";
+import { CategoryIcon } from "@/components/pos/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
@@ -17,7 +18,7 @@ import { SOCIALS, type SocialKey, type SocialLinks } from "@/lib/domain/social";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 
 const PHONE = SHOP_PHONE;
-const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["700", "800"], display: "swap" }); // playful but grown-up
+const display = Poppins({ subsets: ["latin"], weight: ["700", "800"], display: "swap" });
 const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=CRSP&shem=epsd1,esd2e,ltae,rimspwouoe,sdpie&shndl=30&source=sh/x/loc/osrp/m5/1&kgs=b0f0058efcc035ea&utm_source=epsd1,esd2e,ltae,rimspwouoe,sdpie,sh/x/loc/osrp/m5/1&zx=1793112095256#lrd=0x39271980f6068057:0x776594746f9f7093,3,,,,";
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
@@ -75,7 +76,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
       </header>
 
       <Hero items={menu.items} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
-      <Facts closed={closed} hours={orders.hours} links={orders.social} />
+      <MenuStrip cats={visibleCats} onPick={(id) => { setCat(id); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} />
       {closed && <div className="px-4 text-center"><ClosedNotice message={orders.message} /></div>}
       <div className="px-4">
           {!closed && openingOfferBps() > 0 && (
@@ -95,7 +96,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             </div>
           )}
       </div>
-      <PopularRow items={menu.items} popular={popular} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <OfferGrid items={menu.items} popular={popular} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       {deals.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-10">
@@ -124,14 +125,8 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 
       <Promos items={menu.items} onAddWith={(i, mods) => { add(i, mods); setCartOpen(true); }} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
-      <footer className="mt-16 border-t border-zinc-200 bg-zinc-50 py-8 text-center text-sm text-zinc-500">
-        <p className="font-semibold text-zinc-700">CRSP · Watta Khail Chowk, Mianwali</p>
-        <p className="mt-1">Call {PHONE}</p>
-        <SocialRow links={orders.social} />
-        <p className="mt-4"><a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine inline-flex h-11 items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-5 font-bold text-amber-800"><Star size={16} fill="currentColor" />Rate us on Google</a></p>
-        <p className="mt-3">Developed by <a href="https://orixto.com" target="_blank" rel="noreferrer" className="font-bold text-[#d62828] underline-offset-2 hover:underline">Orixto</a></p>
-        <p className="mt-2"><a href="/?portal=1" className="text-xs text-zinc-400 hover:text-zinc-600">Staff login</a></p>
-      </footer>
+      <WhatsAppBand hours={orders.hours} />
+      <SiteFooter links={orders.social} />
 
       {pick && <PickModal item={pick} onClose={() => setPick(null)} onAdd={(mods, qty) => { add(pick, mods, qty); setPick(null); setCartOpen(true); }} />}
       {cartOpen && (
@@ -256,99 +251,178 @@ const Badge = ({ text, className = "" }: { text: string; className?: string }) =
   </span>
 );
 
-/** The top of the page: the brand on the left, the shop's own food photos on the right (they change by themselves). */
-const HERO = [
-  { match: /injected broast \(quarter\)/i, src: "/site/quarter-broast.jpg", big: "/site/hero-broast.jpg", name: "Quarter Injected Broast" },
-  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", big: "/site/hero-wings.jpg", name: "Hot Buffalo Wings" },
-];
+const waLink = () => `https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`;
+const rs = (paisa: number) => Math.round(paisa / 100).toLocaleString("en-PK");
 
+/** Shop photos used across the page, matched to menu items by name. */
+const HERO = [
+  { match: /injected broast \(quarter\)/i, src: "/site/quarter-broast.jpg", title: "Spicy Injected Broast", line: "Saudi style: the spice goes right into the meat. Crispy outside, juicy inside, with fries and a sauce dip." },
+  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", title: "Hot Buffalo Wings", line: "Ten crispy wings tossed in hot buffalo sauce and chilli flakes." },
+  { match: /oklahoma/i, src: "/site/beef-oklahoma.jpg", title: "Beef Oklahoma Smash", line: "Smashed beef with caramelised onions and melted cheese. Make it a double." },
+  { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", title: "Chicken Strips", line: "Whole strips of chicken, crispy outside and juicy inside." },
+];
+const photoOf = (i: PosItem) => dealImage(i.name) ?? HERO.find((h) => h.match.test(i.name))?.src ?? null;
+
+/** Red campaign banner: big title on the left, the dish in a round frame with an "Only Rs" sticker on the right. */
 function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
-  const shots = HERO.map((h) => ({ ...h, item: items.find((i) => h.match.test(i.name) && i.available) }));
+  const shots = HERO.map((h) => ({ ...h, item: items.find((i) => h.match.test(i.name) && i.available) })).filter((s) => s.item);
   const [at, setAt] = useState(0);
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setTimeout(() => setAt((n) => (n + 1) % HERO.length), 5500);
+    if (shots.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => setAt((n) => (n + 1) % shots.length), 6000);
     return () => clearTimeout(t);
-  }, [at]);
-  const shot = shots[at];
+  }, [at, shots.length]);
+  const shot = shots[at % Math.max(1, shots.length)];
+  if (!shot) return null;
   return (
-    <section aria-label="CRSP" className="relative isolate overflow-hidden bg-[#140b07] text-white">
-      {/* the food fills the whole banner; the slow zoom makes it feel alive */}
-      {shots.map((s, n) => (
-        <img key={s.src} src={s.big} alt={s.name} loading={n === 0 ? "eager" : "lazy"} fetchPriority={n === 0 ? "high" : "auto"}
-          className={`absolute inset-0 -z-10 h-full w-full object-cover transition-[opacity,transform] duration-[1200ms] ease-out md:object-[70%_center] ${n === at ? "scale-[1.03] opacity-100" : "scale-100 opacity-0"}`} />
-      ))}
-      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#140b07]/95 via-[#140b07]/45 to-transparent" />
-      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-[#140b07]/70 via-transparent to-transparent md:from-[#140b07]/40" />
-      <div className="mx-auto flex min-h-[560px] max-w-6xl flex-col justify-end px-4 pb-10 pt-40 md:min-h-[640px] md:justify-center md:pb-16 md:pt-16">
-        <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white/85 backdrop-blur">
-          <span className="h-2 w-2 rounded-full bg-[#ff4d2e]" />Watta Khail Chowk, Mianwali
-        </p>
-        <h1 className={`${display.className} mt-5 max-w-xl text-[3.4rem] font-extrabold leading-[0.92] tracking-[-0.03em] md:text-[5.5rem]`}>
-          Crispy outside.<br /><span className="text-[#ffb547]">Juicy</span> inside.
-        </h1>
-        <p className="mt-5 max-w-md text-lg text-white/80">Saudi style injected broast, smash burgers and saucy wings. Fried to order, delivered hot.</p>
-        <div className="mt-8 flex flex-wrap items-center gap-3">
-          <a href="#menu" className="inline-flex h-13 items-center rounded-full bg-[#ff4d2e] px-8 py-3.5 text-base font-bold text-white shadow-[0_10px_30px_-8px_rgba(255,77,46,.7)] hover:bg-[#ff6347]">See the menu</a>
-          {!closed && shot.item && (
-            <button onClick={() => onAdd(shot.item!)} className="inline-flex items-center gap-3 rounded-full bg-white/10 py-2 pl-5 pr-2 text-left backdrop-blur hover:bg-white/20">
-              <span className="text-sm leading-tight"><span className="block font-semibold">{shot.name}</span><span className="text-white/70">{formatPKR(shot.item.price)}</span></span>
-              <span className="rounded-full bg-white px-4 py-2 text-sm font-bold text-zinc-900">Add</span>
-            </button>
-          )}
+    <section aria-label="Today at CRSP" className="relative isolate overflow-hidden bg-gradient-to-br from-[#ef3b2d] via-[#e0261c] to-[#b9140e] text-white">
+      <span aria-hidden className="absolute -left-24 -top-24 -z-10 h-72 w-72 rounded-full border-[40px] border-white/[0.07]" />
+      <span aria-hidden className="absolute -bottom-32 right-1/3 -z-10 h-80 w-80 rounded-full bg-white/[0.05]" />
+      <span aria-hidden className="absolute -right-20 top-10 -z-10 h-96 w-96 rounded-full bg-black/[0.06]" />
+      <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 pb-20 pt-10 md:grid-cols-2 md:pb-24 md:pt-14">
+        <div className="order-2 md:order-1">
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-white/80">CRSP · Watta Khail Chowk, Mianwali</p>
+          <h1 key={shot.title} className={`${display.className} mt-3 text-4xl font-extrabold uppercase leading-[1.05] motion-safe:animate-[fadeUp_.5s_ease-out] md:text-6xl`}>{shot.title}</h1>
+          <p className="mt-4 max-w-md text-white/85">{shot.line}</p>
+          <div className="mt-7 flex flex-wrap gap-3">
+            {!closed && <button onClick={() => onAdd(shot.item!)} className="h-12 rounded-full border-2 border-white px-8 font-bold uppercase tracking-wide hover:bg-white hover:text-[#d62828]">Order now</button>}
+            <a href="#menu" className="inline-flex h-12 items-center rounded-full bg-white/15 px-6 font-semibold hover:bg-white/25">Full menu</a>
+          </div>
+          <div className="mt-8 flex gap-2">
+            {shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.title}`} className={`h-2 rounded-full transition-all ${n === at ? "w-7 bg-white" : "w-2 bg-white/45"}`} />)}
+          </div>
         </div>
-        <div className="mt-8 flex gap-2">
-          {shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.name}`} className={`h-1.5 rounded-full transition-all ${n === at ? "w-10 bg-[#ff4d2e]" : "w-5 bg-white/35 hover:bg-white/60"}`} />)}
+        <div className="relative order-1 mx-auto aspect-square w-64 sm:w-80 md:order-2 md:w-[26rem]">
+          {shots.map((s, n) => (
+            <img key={s.src} src={s.src} alt={s.title} loading={n === 0 ? "eager" : "lazy"}
+              className={`absolute inset-0 h-full w-full rounded-full object-cover shadow-[0_30px_60px_-20px_rgba(0,0,0,.55)] ring-[10px] ring-white/15 transition-all duration-700 ${n === at ? "scale-100 opacity-100" : "scale-90 opacity-0"}`} />
+          ))}
+          <div className={`${display.className} absolute -right-2 top-2 flex h-24 w-24 flex-col items-center justify-center rounded-full bg-white text-[#d62828] shadow-xl sm:h-28 sm:w-28 md:-right-4 md:top-6`}>
+            <span className="text-xs font-bold">Only</span>
+            <span className="text-2xl font-extrabold leading-none sm:text-3xl">{rs(shot.item!.price)}</span>
+            <span className="text-xs font-bold">Rs</span>
+          </div>
         </div>
       </div>
     </section>
   );
 }
 
-/** The practical facts a customer wants before ordering. */
-function Facts({ closed, hours, links }: { closed: boolean; hours: string; links: SocialLinks }) {
-  const facts = [
-    { label: closed ? "Online orders" : "Open for orders", value: closed ? "Closed right now" : hours },
-    { label: "Free delivery", value: "Over Rs 1,000, within 5 km" },
-    { label: "Payment", value: "Cash on delivery" },
-  ];
+/** The yellow "MENU" tab over a row of categories: tap one to jump to it in the menu. */
+function MenuStrip({ cats, onPick }: { cats: { id: string; name: string; icon: string | null }[]; onPick: (id: string) => void }) {
+  if (!cats.length) return null;
   return (
-    <div className="border-t border-white/10 bg-[#140b07] text-white">
-      <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 gap-y-4 px-4 py-5 md:grid-cols-4">
-        {facts.map((f) => <div key={f.label}><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{f.label}</dt><dd className="mt-1 text-sm font-semibold">{f.value}</dd></div>)}
-        <div><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">WhatsApp</dt><dd className="mt-1 text-sm font-semibold"><a className="underline-offset-4 hover:underline" href={`https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer">{PHONE}</a>
-          {SOCIALS.some((n) => links[n.key]) && <span className="mt-1 flex flex-wrap gap-x-3 text-zinc-300">{SOCIALS.filter((n) => links[n.key]).map((n) => <a key={n.key} className="underline-offset-4 hover:underline" href={links[n.key]} target="_blank" rel="noreferrer">{n.name}</a>)}</span>}</dd></div>
-      </dl>
-    </div>
-  );
-}
-
-/** What sells most (from real sales): the two top deals and the top dishes that have a photo. */
-function PopularRow({ items, popular, closed, onAdd }: { items: PosItem[]; popular: string[]; closed: boolean; onAdd: (item: PosItem) => void }) {
-  const photoOf = (i: PosItem) => dealImage(i.name) ?? HERO.find((h) => h.match.test(i.name))?.src ?? (/oklahoma/i.test(i.name) ? "/site/beef-oklahoma.jpg" : null);
-  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available && !!photoOf(i));
-  const list = [...ranked.filter((i) => dealImage(i.name)), ...ranked.filter((i) => !dealImage(i.name))];
-  for (const i of items) { if (list.length >= 4) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
-  if (!list.length) return null;
-  return (
-    <section aria-label="Popular right now" className="mx-auto max-w-6xl px-4 pt-10">
-      <h2 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Popular right now</h2>
-      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-        {list.slice(0, 4).map((i) => (
-          <article key={i.id} className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition motion-safe:hover:-translate-y-1 hover:shadow-lg">
-            <img src={photoOf(i)!} alt={i.name} className={`aspect-[4/3] w-full ${dealImage(i.name) ? "object-contain" : "object-cover"}`} />
-            <div className="flex flex-1 flex-col border-t border-zinc-100 p-3">
-              <h3 className={`${display.className} text-lg font-bold leading-snug tracking-tight`}>{i.name}</h3>
-              {i.description && <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{i.description}</p>}
-              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
-                <p className="font-black">{formatPKR(i.price)}</p>
-                {!closed && <button onClick={() => onAdd(i)} aria-label={`Add ${i.name} to basket`} className="h-9 rounded-full bg-[#ff4d2e] px-4 text-sm font-bold text-white hover:bg-[#ff6347]">Add</button>}
-              </div>
-            </div>
-          </article>
+    <nav aria-label="Menu categories" className="relative bg-white">
+      <span className={`${display.className} absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#ffc72c] px-7 py-2 text-sm font-extrabold uppercase tracking-wider text-zinc-900 shadow-md`}>Menu</span>
+      <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-4 pb-5 pt-9 [scrollbar-width:none] md:justify-center [&::-webkit-scrollbar]:hidden">
+        {cats.map((c) => (
+          <button key={c.id} onClick={() => onPick(c.id)} className="group flex w-24 shrink-0 flex-col items-center gap-2 rounded-2xl px-2 py-2 hover:bg-red-50">
+            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[#fff1ec] text-[#d62828] transition group-hover:bg-[#d62828] group-hover:text-white"><CategoryIcon name={c.icon} className="h-7 w-7" /></span>
+            <span className="text-center text-[11px] font-bold uppercase leading-tight tracking-wide text-zinc-700">{c.name}</span>
+          </button>
         ))}
       </div>
+    </nav>
+  );
+}
+
+/** Offer cards on a cream background: three of what sells most, then the shop and delivery. */
+function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[]; popular: string[]; hours: string; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available && !!photoOf(i));
+  const list = [...ranked.filter((i) => dealImage(i.name)), ...ranked.filter((i) => !dealImage(i.name))];
+  for (const i of items) { if (list.length >= 3) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
+  const title = `${display.className} text-xl font-extrabold uppercase leading-tight`;
+  return (
+    <section aria-label="Popular right now" className="bg-[#fbf3e8] py-12">
+      <div className="mx-auto grid max-w-6xl gap-5 px-4">
+        <div className="grid gap-5 md:grid-cols-3">
+          {list.slice(0, 3).map((i, n) => {
+            const red = n === 1;
+            const deal = !!dealImage(i.name);
+            return (
+              <article key={i.id} className={`relative flex min-h-[170px] items-center gap-3 overflow-hidden rounded-2xl p-5 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)] transition motion-safe:hover:-translate-y-1 ${red ? "bg-[#e0261c] text-white" : "bg-white text-zinc-900"}`}>
+                <div className="relative z-10 min-w-0 flex-1">
+                  <p className={`text-[11px] font-bold uppercase tracking-wider ${red ? "text-white/80" : "text-[#d62828]"}`}>{popular[0] === i.id ? "Best seller" : "Popular"}</p>
+                  <h3 className={`${title} mt-1`}>{i.name.replace(/\s*\((.*)\)$/, " · $1")}</h3>
+                  <p className={`${display.className} mt-3 text-2xl font-extrabold ${red ? "text-white" : "text-[#d62828]"}`}>Rs {rs(i.price)}</p>
+                  {!closed && <button onClick={() => onAdd(i)} className={`mt-3 h-9 rounded-full px-5 text-xs font-bold uppercase tracking-wide ${red ? "bg-white text-[#d62828]" : "bg-[#d62828] text-white"}`}>Add to basket</button>}
+                </div>
+                <img src={photoOf(i)!} alt={i.name} className={`h-32 w-32 shrink-0 rounded-full shadow-lg ring-4 ${red ? "ring-white/30" : "ring-[#fbf3e8]"} ${deal ? "bg-white object-cover object-[50%_72%]" : "object-cover"}`} />
+              </article>
+            );
+          })}
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          <article className="flex min-h-[170px] items-center gap-4 overflow-hidden rounded-2xl bg-white p-6 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)]">
+            <div className="min-w-0 flex-1">
+              <h3 className={title}>Fried fresh<br />to order</h3>
+              <p className="mt-2 text-sm text-zinc-600">Nothing waits under a lamp. Your order goes into the fryer when you place it.</p>
+              <a href="#menu" className="mt-4 inline-flex h-9 items-center rounded-full bg-[#d62828] px-5 text-xs font-bold uppercase tracking-wide text-white">See the menu</a>
+            </div>
+            <img src="/site/chicken-strips-1.jpg" alt="A chicken strip broken open" className="h-36 w-36 shrink-0 rounded-full object-cover ring-4 ring-[#fbf3e8]" />
+          </article>
+          <article className="flex min-h-[170px] items-center gap-4 overflow-hidden rounded-2xl bg-white p-6 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)]">
+            <div className="min-w-0 flex-1">
+              <h3 className={title}>Free delivery<br />over Rs 1,000</h3>
+              <p className="mt-2 text-sm text-zinc-600">Within 5 km of Watta Khail Chowk. Cash on delivery. Open {hours}.</p>
+              <a href={waLink()} target="_blank" rel="noreferrer" className="mt-4 inline-flex h-9 items-center gap-2 rounded-full bg-[#25d366] px-5 text-xs font-bold uppercase tracking-wide text-white"><WhatsAppIcon size={16} />Ask on WhatsApp</a>
+            </div>
+            <span className="flex h-36 w-36 shrink-0 items-center justify-center rounded-full bg-[#fff1ec] text-[#d62828]"><MapPin size={56} /></span>
+          </article>
+        </div>
+      </div>
     </section>
+  );
+}
+
+/** Yellow band: order on WhatsApp. */
+function WhatsAppBand({ hours }: { hours: string }) {
+  return (
+    <section aria-label="Order on WhatsApp" className="mt-16 bg-[#ffc72c]">
+      <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 py-10 md:grid-cols-[auto_1fr]">
+        <div className="flex justify-center md:-my-16">
+          <img src="/site/quarter-broast.jpg" alt="" className="h-40 w-40 rounded-full object-cover shadow-2xl ring-8 ring-white md:h-52 md:w-52" />
+          <img src="/site/hot-buffalo-wings.jpg" alt="" className="-ml-10 mt-10 h-32 w-32 rounded-full object-cover shadow-2xl ring-8 ring-white md:h-40 md:w-40" />
+        </div>
+        <div className="text-center md:text-left">
+          <h2 className={`${display.className} text-3xl font-extrabold leading-tight text-zinc-900 md:text-4xl`}>Hungry? Order on WhatsApp<br className="hidden md:block" /> in one message.</h2>
+          <p className="mt-2 font-semibold text-zinc-800">Open {hours}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-3 md:justify-start">
+            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-zinc-900 px-6 font-bold text-white"><WhatsAppIcon size={20} />WhatsApp {PHONE}</a>
+            <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center rounded-full border-2 border-zinc-900 px-6 font-bold text-zinc-900">Call us</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Red contact bar and dark footer. */
+function SiteFooter({ links }: { links: SocialLinks }) {
+  return (
+    <footer>
+      <div className="bg-[#e0261c] text-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
+          <span className="rounded-xl bg-white px-3 py-1.5"><Logo height={30} /></span>
+          <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="font-bold">Call {PHONE}</a>
+          <div className="flex flex-wrap gap-2">
+            <a href={waLink()} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/80 hover:bg-white hover:text-[#e0261c]"><WhatsAppIcon size={18} /></a>
+            {SOCIALS.filter((n) => links[n.key]).map((n) => (
+              <a key={n.key} href={links[n.key]} target="_blank" rel="noreferrer" aria-label={n.name} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/80 hover:bg-white hover:text-[#e0261c]">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{SOCIAL_ICON[n.key]}</svg>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="bg-[#1d1d22] text-sm text-zinc-400">
+        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3">
+          <div><p className="font-bold uppercase tracking-wider text-zinc-200">CRSP</p><p className="mt-3">Watta Khail Chowk, Mianwali</p><p className="mt-1">Saudi style injected broast, burgers, wraps and wings.</p></div>
+          <div><p className="font-bold uppercase tracking-wider text-zinc-200">Order</p><a href="#menu" className="mt-3 block hover:text-white">Menu</a><a href={waLink()} target="_blank" rel="noreferrer" className="mt-1 block hover:text-white">WhatsApp</a><a href={RATE_URL} target="_blank" rel="noreferrer" className="mt-1 block hover:text-white">Rate us on Google</a></div>
+          <div><p className="font-bold uppercase tracking-wider text-zinc-200">More</p><p className="mt-3">Developed by <a href="https://orixto.com" target="_blank" rel="noreferrer" className="font-semibold text-white hover:underline">Orixto</a></p><a href="/?portal=1" className="mt-1 block text-xs hover:text-white">Staff login</a></div>
+        </div>
+      </div>
+    </footer>
   );
 }
 
@@ -359,20 +433,6 @@ const SOCIAL_ICON: Record<SocialKey, React.ReactNode> = {
   youtube: <><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="m10 9 5 3-5 3z" fill="currentColor" /></>,
 };
 
-/** Follow us: the shop's pages set in Admin, plus WhatsApp. */
-function SocialRow({ links }: { links: SocialLinks }) {
-  const pill = "inline-flex h-10 items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 hover:border-[#d62828] hover:text-[#d62828]";
-  return (
-    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-      <a className={pill} href={`https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={18} />WhatsApp</a>
-      {SOCIALS.filter((n) => links[n.key]).map((n) => (
-        <a key={n.key} className={pill} href={links[n.key]} target="_blank" rel="noreferrer">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{SOCIAL_ICON[n.key]}</svg>{n.name}
-        </a>
-      ))}
-    </div>
-  );
-}
 
 function ClosedNotice({ message }: { message: string }) {
   return (

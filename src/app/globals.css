@@ -91,3 +91,5 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 
 /* Old till PC / "light graphics": no decorative movement at all. */
 @media (prefers-reduced-motion: reduce) { .badge-text, .btn-shine::after, .text-shimmer, .shimmer-busy, .skeleton, .animate-pulse, .anim-fly, .anim-bob { animation: none !important; } }
+
+@keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
