@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
 import { Logo } from "@/components/brand/logo";
@@ -9,6 +9,7 @@ import { deliveryChargeFor } from "@/lib/domain/delivery";
 import { markNoDiscount } from "@/lib/domain/discount-scope";
 import { openingOfferBps, OPENING_OFFER } from "@/lib/domain/opening-offer";
 import { placeWebsiteOrder } from "@/lib/actions/orders";
+import { lookupWebsitePhone } from "@/lib/actions/website-lookup";
 import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
 import type { PublicMenu, PosItem } from "@/lib/queries/menu";
 
@@ -62,7 +63,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
             <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="hidden rounded-full px-3 py-2 text-sm font-semibold text-zinc-600 hover:bg-zinc-100 sm:block">Call {PHONE}</a>
             <a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine hidden h-11 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-800 sm:flex"><Star size={16} fill="currentColor" />Rate us</a>
             {!closed && <button onClick={() => setCartOpen(true)} className="btn-shine relative flex h-11 items-center gap-2 rounded-full bg-[#d62828] px-4 text-sm font-bold text-white shadow-sm active:scale-95">
-              <ShoppingBag size={18} /> My order
+              <ShoppingBag size={18} /> My basket
               {count > 0 && <span className="rounded-full bg-white px-2 text-xs font-black text-[#d62828]">{count}</span>}
             </button>}
           </div>
@@ -132,9 +133,9 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
       {cartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onMouseDown={(e) => e.target === e.currentTarget && setCartOpen(false)}>
           <aside className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-200 p-4"><h2 className="text-xl font-black">My order</h2><button onClick={() => setCartOpen(false)} aria-label="Close" className="rounded-full p-2 hover:bg-zinc-100"><X /></button></div>
+            <div className="flex items-center justify-between border-b border-zinc-200 p-4"><h2 className="text-xl font-black">My basket</h2><button onClick={() => setCartOpen(false)} aria-label="Close" className="rounded-full p-2 hover:bg-zinc-100"><X /></button></div>
             <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {!lines.length && <p className="py-16 text-center text-zinc-500">Your order is empty</p>}
+              {!lines.length && <p className="py-16 text-center text-zinc-500">Your basket is empty</p>}
               {lines.map((l) => (
                 <div key={l.key} className="flex items-center justify-between gap-3 rounded-xl border border-zinc-200 p-3">
                   <div className="min-w-0"><p className="font-bold">{l.name}</p>{l.mods.length > 0 && <p className="text-xs text-zinc-500">{l.mods.map((m) => m.name).join(", ")}</p>}<p className="text-sm font-semibold text-[#d62828]">{formatPKR((l.price + l.mods.reduce((a, m) => a + m.priceDelta, 0)) * l.qty)}</p></div>
@@ -222,7 +223,7 @@ function ItemCard({ item, qty, closed, onAdd, onChange }: { item: PosItem; qty: 
       <button onClick={() => onChange(1)} aria-label="More" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d62828] text-white active:scale-95"><Plus size={16} /></button>
     </div>
   ) : (
-    <button onClick={onAdd} className="btn-shine h-10 rounded-full bg-[#d62828] px-5 text-sm font-bold text-white active:scale-95">{isDeal ? "Add to order" : "Add"}</button>
+    <button onClick={onAdd} className="btn-shine h-10 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold text-white active:scale-95">{isDeal ? "Add to basket" : "Add"}</button>
   );
   return isDeal && img ? (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
@@ -320,7 +321,31 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
       } catch { /* the customer can type the address */ }
     }, (e) => setLocMsg(e.code === 1 ? "Location is blocked. Please allow location for this site in your browser, then tap “Use my current location”." : "Could not get your location. Please tap “Use my current location” again."), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   };
-  useEffect(() => { locate(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  // 1) the phone number comes first: this device may know the customer completely, the shop may know the name and the area.
+  // 2) when the address is not known yet, the location is asked for and fills the full address.
+  const lastLookup = useRef("");
+  const onPhone = async (value: string) => {
+    const digits = value.replace(/\D/g, "").slice(-10);
+    if (digits.length < 10 || lastLookup.current === digits) return;
+    lastLookup.current = digits;
+    try { // same device as a previous order: everything is remembered here (not sent anywhere)
+      const mine = JSON.parse(localStorage.getItem("crsp.site.profile") ?? "null") as { phone: string; name: string; whatsapp?: string; address: string; lat?: number; lng?: number } | null;
+      if (mine && mine.phone === digits) {
+        setF((x) => ({ ...x, name: x.name || mine.name, whatsapp: x.whatsapp || mine.whatsapp || "", address: x.address || mine.address }));
+        if (mine.lat != null && mine.lng != null) setLoc({ lat: mine.lat, lng: mine.lng });
+        setLocMsg(mine.lat != null ? `Welcome back${mine.name ? `, ${mine.name.split(" ")[0]}` : ""}! We filled in your last details. Tap “Use my current location” only if you are somewhere else.` : "Welcome back! We filled in your last details.");
+        if (mine.lat == null) locate();
+        return;
+      }
+    } catch { /* private mode */ }
+    setLocMsg("Checking your number…");
+    const r = await lookupWebsitePhone(value).catch(() => null);
+    if (r?.found) {
+      setF((x) => ({ ...x, name: x.name || r.firstName }));
+      setLocMsg(`Welcome back${r.firstName ? `, ${r.firstName}` : ""}!${r.area ? ` We have your area (${r.area}).` : ""} For your safety we do not show the full address here: please allow your location below and we will fill it in.`);
+    } else setLocMsg("We could not find your details from this number. Please allow your location below: we will fill in your full address from it.");
+    locate();
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -331,6 +356,7 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
     });
     setBusy(false);
     if (!r.ok) return setErr(r.error);
+    try { localStorage.setItem("crsp.site.profile", JSON.stringify({ phone: f.phone.replace(/\D/g, "").slice(-10), name: f.name, whatsapp: f.whatsapp, address: f.address, lat: loc?.lat, lng: loc?.lng })); } catch { /* private mode */ }
     onDone({ orderNo: r.orderNo, total: r.total });
   };
   const input = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 outline-none focus:border-[#d62828]";
@@ -342,11 +368,11 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/site/map.png" alt="" width={200} height={200} className="mx-auto h-48 w-48 object-contain sm:h-56 sm:w-56" />
           <h2 className="mt-1 text-2xl font-black">Delivery details</h2>
-          <p className="text-sm text-zinc-500">Tell us where to bring your order</p>
+          <p className="text-sm text-zinc-500">Enter your phone number first: we will fill in your details</p>
         </div>
         <div className="space-y-3 p-4">
+          <input className={input} placeholder="Phone number first (03xx xxxxxxx)" inputMode="tel" value={f.phone} onChange={(e) => { set("phone", e.target.value); void onPhone(e.target.value); }} onBlur={() => void onPhone(f.phone)} required maxLength={20} autoComplete="tel" autoFocus />
           <input className={input} placeholder="Your name" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={80} autoComplete="name" />
-          <input className={input} placeholder="Phone number (03xx xxxxxxx)" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} required maxLength={20} autoComplete="tel" />
           <input className={input} placeholder="WhatsApp number (if different)" inputMode="tel" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} maxLength={20} />
           <button type="button" onClick={locate} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#d62828] font-bold text-[#d62828]"><LocateFixed size={18} />Use my current location</button>
           {locMsg && <p className="flex items-start gap-1.5 text-sm text-zinc-600"><MapPin size={14} className="mt-0.5 shrink-0" />{locMsg}</p>}
