@@ -121,6 +121,8 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
         ))}
       </section>
 
+      <BroastPromo items={menu.items.filter((i) => /injected broast/i.test(i.name) && i.available)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+
       <footer className="mt-16 border-t border-zinc-200 bg-zinc-50 py-8 text-center text-sm text-zinc-500">
         <p className="font-semibold text-zinc-700">CRSP · Watta Khail Chowk, Mianwali</p>
         <p className="mt-1">Call {PHONE}</p>
@@ -174,6 +176,36 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
 }
 
 /** Shown at the top while the kitchen is flooded with opening-week orders. */
+/** Promotion under the menu: the shop's Spicy Injected Broast, with one tap to put a size in the basket. */
+function BroastPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+  if (!items.length) return null;
+  return (
+    <section aria-labelledby="broast-title" className="mx-auto mt-14 max-w-6xl px-4">
+      <div className="grid overflow-hidden rounded-3xl bg-zinc-950 text-white lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid grid-cols-2 gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/site/injected-broast-1.jpg" alt="Crispy injected chicken broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/site/injected-broast-2.jpg" alt="Crispy chicken with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
+        </div>
+        <div className="flex flex-col justify-center p-6 sm:p-9">
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Our speciality</p>
+          <h2 id="broast-title" className="mt-2 text-3xl font-black sm:text-4xl">Spicy Injected Broast</h2>
+          <p className="mt-3 text-zinc-300">Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside.</p>
+          <ul className="mt-5 space-y-2">
+            {items.map((i) => (
+              <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
+                <span className="min-w-0"><span className="block font-bold">{/\(([^)]+)\)/.exec(i.name)?.[1] ?? i.name}</span><span className="text-sm font-semibold text-amber-300">{formatPKR(i.price)}</span></span>
+                {!closed && <button onClick={() => onAdd(i)} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold">Add to basket</button>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ClosedNotice({ message }: { message: string }) {
   return (
     <div role="status" className="mx-auto mt-5 max-w-xl rounded-2xl border border-red-200 bg-red-50 p-4 text-left text-sm text-red-900">
