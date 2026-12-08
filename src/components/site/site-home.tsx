@@ -1,5 +1,5 @@
 "use client";
-import { Lilita_One } from "next/font/google";
+import { Bricolage_Grotesque } from "next/font/google";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
@@ -17,7 +17,7 @@ import { SOCIALS, type SocialKey, type SocialLinks } from "@/lib/domain/social";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 
 const PHONE = SHOP_PHONE;
-const display = Lilita_One({ subsets: ["latin"], weight: "400", display: "swap" }); // round and playful, like the CRSP logo
+const display = Bricolage_Grotesque({ subsets: ["latin"], weight: ["700", "800"], display: "swap" }); // playful but grown-up
 const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=CRSP&shem=epsd1,esd2e,ltae,rimspwouoe,sdpie&shndl=30&source=sh/x/loc/osrp/m5/1&kgs=b0f0058efcc035ea&utm_source=epsd1,esd2e,ltae,rimspwouoe,sdpie,sh/x/loc/osrp/m5/1&zx=1793112095256#lrd=0x39271980f6068057:0x776594746f9f7093,3,,,,";
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
@@ -99,7 +99,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 
       {deals.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-10">
-          <h2 className={`${display.className} text-3xl`}>Deals</h2>
+          <h2 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Deals</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {deals.map((d) => <ItemCard key={d.id} badge={badgeOf(d.id, popular)} closed={closed} item={d} qty={qtyOf(d)} onChange={(n) => change(`${d.id}|`, n)} onAdd={() => (d.groups.length ? setPick(d) : add(d, []))} />)}
           </div>
@@ -114,7 +114,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
         </div>
         {sections.filter((c) => c.name !== "Deals" || cat !== "all").map((c) => (
           <div key={c.id} className="pt-8">
-            <h2 className={`${display.className} text-3xl`}>{c.name}</h2>
+            <h2 className={`${display.className} text-3xl font-extrabold tracking-tight`}>{c.name}</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {menu.items.filter((i) => i.categoryId === c.id).map((i) => <ItemCard key={i.id} badge={badgeOf(i.id, popular)} closed={closed} item={i} qty={qtyOf(i)} onChange={(n) => change(`${i.id}|`, n)} onAdd={() => (i.groups.length ? setPick(i) : add(i, []))} />)}
             </div>
@@ -190,7 +190,7 @@ function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; close
   const c = offer.choices[Math.min(choice, offer.choices.length - 1)];
   if (!c) return null;
   return (
-    <section aria-labelledby={offer.id} className="grid overflow-hidden rounded-3xl bg-[#fff4e5] md:grid-cols-2">
+    <section aria-labelledby={offer.id} className="grid overflow-hidden rounded-3xl bg-[#fbf6f0] md:grid-cols-2">
       <div className={`relative h-64 md:h-[400px] ${flip ? "md:order-2" : ""}`}>
         <img src={offer.photos[photo].src} alt={offer.photos[photo].alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         {offer.photos.length > 1 && (
@@ -204,7 +204,7 @@ function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; close
         )}
       </div>
       <div className="flex flex-col justify-center p-6 md:p-12">
-        <h2 id={offer.id} className={`${display.className} text-4xl leading-tight text-zinc-900 md:text-5xl`}>{offer.title}</h2>
+        <h2 id={offer.id} className={`${display.className} text-4xl font-extrabold leading-[1.02] tracking-tight text-zinc-900 md:text-5xl`}>{offer.title}</h2>
         <p className="mt-2 text-zinc-600">{offer.line}</p>
         {offer.choices.length > 1 ? (
           <div className="mt-6 inline-flex w-fit overflow-hidden rounded-md border border-zinc-300 bg-white" role="group" aria-label="Choose size">
@@ -214,8 +214,8 @@ function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; close
           </div>
         ) : <p className="mt-6 text-sm font-semibold uppercase tracking-wide text-zinc-500">{c.label}</p>}
         <div className="mt-6 flex flex-wrap items-center gap-6">
-          <p className={`${display.className} text-4xl text-[#d62828]`}>Rs <span className="tabular-nums">{Math.round(c.price / 100).toLocaleString("en-PK")}</span></p>
-          {!closed && <button onClick={() => { c.add(); setAdded(true); }} className="h-12 rounded-full bg-[#d62828] px-7 font-semibold text-white hover:bg-[#b81f1f]">{added ? "Added ✓" : "Add to basket"}</button>}
+          <p className={`${display.className} text-4xl font-extrabold tracking-tight text-zinc-900`}>Rs <span className="tabular-nums">{Math.round(c.price / 100).toLocaleString("en-PK")}</span></p>
+          {!closed && <button onClick={() => { c.add(); setAdded(true); }} className="h-12 rounded-full bg-[#ff4d2e] px-7 font-bold text-white shadow-[0_8px_24px_-8px_rgba(255,77,46,.7)] hover:bg-[#ff6347]">{added ? "Added ✓" : "Add to basket"}</button>}
         </div>
       </div>
     </section>
@@ -268,37 +268,38 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
   const [at, setAt] = useState(0);
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setTimeout(() => setAt((n) => (n + 1) % HERO.length), 5000);
+    const t = setTimeout(() => setAt((n) => (n + 1) % HERO.length), 5500);
     return () => clearTimeout(t);
   }, [at]);
   const shot = shots[at];
   return (
-    <section aria-label="CRSP" className="grid bg-[#c81e1e] text-white md:grid-cols-2">
-      <div className="order-2 flex flex-col justify-center px-5 py-9 md:order-1 md:py-16 md:pl-[max(1rem,calc((100vw-72rem)/2+1rem))] md:pr-10">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-white/80">Watta Khail Chowk, Mianwali</p>
-        <h1 className={`${display.className} mt-3 text-6xl leading-[0.95] tracking-wide lg:text-8xl`}><span className="block -rotate-2">Crispy.</span><span className="block rotate-1 text-amber-300">Juicy.</span><span className="block -rotate-1">Spicy.</span></h1>
-        <p className="mt-5 max-w-sm text-lg text-white/90">Saudi style injected broast, burgers, wraps and wings. Cooked fresh, delivered hot.</p>
-        <div className="mt-8 flex flex-wrap gap-3">
-          <a href="#menu" className="inline-flex h-12 items-center rounded-full bg-white px-8 font-bold text-[#b81f1f] hover:bg-zinc-100">Order now</a>
-          <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center rounded-full border border-white/60 px-6 font-semibold hover:bg-white/10">Call {PHONE}</a>
+    <section aria-label="CRSP" className="relative isolate overflow-hidden bg-[#140b07] text-white">
+      {/* the food fills the whole banner; the slow zoom makes it feel alive */}
+      {shots.map((s, n) => (
+        <img key={s.src} src={s.src} alt={s.name} loading={n === 0 ? "eager" : "lazy"}
+          className={`absolute inset-0 -z-10 h-full w-full object-cover transition-[opacity,transform] duration-[1200ms] ease-out ${n === at ? "scale-105 opacity-100" : "scale-100 opacity-0"}`} />
+      ))}
+      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#140b07]/95 via-[#140b07]/45 to-transparent" />
+      <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-[#140b07]/70 via-transparent to-transparent md:from-[#140b07]/40" />
+      <div className="mx-auto flex min-h-[560px] max-w-6xl flex-col justify-end px-4 pb-10 pt-40 md:min-h-[640px] md:justify-center md:pb-16 md:pt-16">
+        <p className="inline-flex w-fit items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white/85 backdrop-blur">
+          <span className="h-2 w-2 rounded-full bg-[#ff4d2e]" />Watta Khail Chowk, Mianwali
+        </p>
+        <h1 className={`${display.className} mt-5 max-w-xl text-[3.4rem] font-extrabold leading-[0.92] tracking-[-0.03em] md:text-[5.5rem]`}>
+          Crispy outside.<br /><span className="text-[#ffb547]">Juicy</span> inside.
+        </h1>
+        <p className="mt-5 max-w-md text-lg text-white/80">Saudi style injected broast, smash burgers and saucy wings. Fried to order, delivered hot.</p>
+        <div className="mt-8 flex flex-wrap items-center gap-3">
+          <a href="#menu" className="inline-flex h-13 items-center rounded-full bg-[#ff4d2e] px-8 py-3.5 text-base font-bold text-white shadow-[0_10px_30px_-8px_rgba(255,77,46,.7)] hover:bg-[#ff6347]">See the menu</a>
+          {!closed && shot.item && (
+            <button onClick={() => onAdd(shot.item!)} className="inline-flex items-center gap-3 rounded-full bg-white/10 py-2 pl-5 pr-2 text-left backdrop-blur hover:bg-white/20">
+              <span className="text-sm leading-tight"><span className="block font-semibold">{shot.name}</span><span className="text-white/70">{formatPKR(shot.item.price)}</span></span>
+              <span className="rounded-full bg-white px-4 py-2 text-sm font-bold text-zinc-900">Add</span>
+            </button>
+          )}
         </div>
-      </div>
-      <div className="relative order-1 h-72 sm:h-96 md:order-2 md:h-full md:min-h-[580px]">
-        {shots.map((s, n) => (
-          <img key={s.src} src={s.src} alt={s.name} loading={n === 0 ? "eager" : "lazy"} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${n === at ? "opacity-100" : "opacity-0"}`} />
-        ))}
-        {shot.item && (
-          <div className={`${display.className} absolute right-4 top-4 flex h-24 w-24 rotate-[-10deg] flex-col items-center justify-center rounded-full bg-amber-300 text-zinc-900 shadow-lg ring-4 ring-white sm:h-28 sm:w-28`}>
-            <span className="text-sm leading-none">only Rs</span><span className="text-3xl leading-none sm:text-4xl">{Math.round(shot.item.price / 100).toLocaleString("en-PK")}</span>
-          </div>
-        )}
-        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/80 to-transparent p-4 pt-14">
-          <div className="min-w-0">
-            <p className={`${display.className} truncate text-2xl`}>{shot.name}</p>
-            
-            <div className="mt-2 flex gap-1.5">{shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.name}`} className={`h-1 w-8 rounded-full ${n === at ? "bg-white" : "bg-white/40"}`} />)}</div>
-          </div>
-          {!closed && shot.item && <button onClick={() => onAdd(shot.item!)} className="h-11 shrink-0 rounded-full bg-white px-5 text-sm font-bold text-zinc-900 hover:bg-zinc-100">Add to basket</button>}
+        <div className="mt-8 flex gap-2">
+          {shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.name}`} className={`h-1.5 rounded-full transition-all ${n === at ? "w-10 bg-[#ff4d2e]" : "w-5 bg-white/35 hover:bg-white/60"}`} />)}
         </div>
       </div>
     </section>
@@ -313,7 +314,7 @@ function Facts({ closed, hours, links }: { closed: boolean; hours: string; links
     { label: "Payment", value: "Cash on delivery" },
   ];
   return (
-    <div className="bg-zinc-900 text-white">
+    <div className="border-t border-white/10 bg-[#140b07] text-white">
       <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 gap-y-4 px-4 py-5 md:grid-cols-4">
         {facts.map((f) => <div key={f.label}><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{f.label}</dt><dd className="mt-1 text-sm font-semibold">{f.value}</dd></div>)}
         <div><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">WhatsApp</dt><dd className="mt-1 text-sm font-semibold"><a className="underline-offset-4 hover:underline" href={`https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer">{PHONE}</a>
@@ -332,17 +333,17 @@ function PopularRow({ items, popular, closed, onAdd }: { items: PosItem[]; popul
   if (!list.length) return null;
   return (
     <section aria-label="Popular right now" className="mx-auto max-w-6xl px-4 pt-10">
-      <h2 className={`${display.className} text-3xl`}>Popular right now</h2>
+      <h2 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Popular right now</h2>
       <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
         {list.slice(0, 4).map((i) => (
           <article key={i.id} className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition motion-safe:hover:-translate-y-1 hover:shadow-lg">
             <img src={photoOf(i)!} alt={i.name} className={`aspect-[4/3] w-full ${dealImage(i.name) ? "object-contain" : "object-cover"}`} />
             <div className="flex flex-1 flex-col border-t border-zinc-100 p-3">
-              <h3 className={`${display.className} text-lg leading-snug`}>{i.name}</h3>
+              <h3 className={`${display.className} text-lg font-bold leading-snug tracking-tight`}>{i.name}</h3>
               {i.description && <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{i.description}</p>}
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
                 <p className="font-black">{formatPKR(i.price)}</p>
-                {!closed && <button onClick={() => onAdd(i)} aria-label={`Add ${i.name} to basket`} className="h-9 rounded-full bg-[#d62828] px-4 text-sm font-semibold text-white hover:bg-[#b81f1f]">Add</button>}
+                {!closed && <button onClick={() => onAdd(i)} aria-label={`Add ${i.name} to basket`} className="h-9 rounded-full bg-[#ff4d2e] px-4 text-sm font-bold text-white hover:bg-[#ff6347]">Add</button>}
               </div>
             </div>
           </article>
