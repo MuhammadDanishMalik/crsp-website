@@ -295,12 +295,12 @@ function BannerSlider({ slides, closed, onAdd }: { slides: Slide[]; closed: bool
       onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { setTimeout(() => { paused.current = false; }, 4000); }}>
       <div ref={track} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-3xl bg-zinc-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {slides.map((sl, n) => (
-          <article key={sl.item.id} className="grid w-full shrink-0 snap-start grid-cols-1 text-white sm:grid-cols-[1.2fr_1fr]">
+          <article key={sl.item.id} className="grid w-full shrink-0 snap-start grid-cols-1 content-start text-white sm:grid-cols-[1.2fr_1fr] sm:content-stretch">
             <div className={`relative h-52 sm:h-[360px] ${sl.contain ? "bg-white" : "bg-zinc-900"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={sl.src} alt={sl.item.name} loading={n === 0 ? "eager" : "lazy"} className={`absolute inset-0 h-full w-full ${sl.contain ? "object-contain p-2" : "object-cover"}`} />
             </div>
-            <div className="flex flex-col justify-center gap-2 p-5 pb-10 sm:p-8">
+            <div className="flex flex-col justify-start gap-2 p-5 pb-10 sm:justify-center sm:p-8">
               {sl.badge && <Badge text={sl.badge} />}
               <h2 className="text-2xl font-black leading-tight sm:text-4xl">{sl.item.name}</h2>
               {sl.line && <p className="line-clamp-2 text-sm text-zinc-300 sm:text-base">{sl.line}</p>}
