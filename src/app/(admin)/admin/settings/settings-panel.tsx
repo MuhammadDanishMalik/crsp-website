@@ -17,7 +17,7 @@ type Rep = { id: string; channel: string; recipient: string; sendAt: string; las
 type Biz = { name: string; ntn: string; strn: string; serviceChargePercent: number; lockMinutes: number };
 type Rcpt = { header: string; footer: string; footerUr: string };
 
-export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website, delivery }: { delivery: { lat: number; lng: number; extraPerKm: number; confirmed: boolean } | null; can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string } | null }) {
+export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website, delivery }: { delivery: { lat: number; lng: number; extraPerKm: number; confirmed: boolean } | null; can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string; hours: string } | null }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [msg, setMsg] = useState("");
@@ -156,17 +156,20 @@ function ReceiptSection({ value, onSave }: { value: Rcpt; onSave: (v: unknown) =
   );
 }
 
-function WebsiteSection({ value, onSave }: { value: { open: boolean; message: string }; onSave: (v: { open: boolean; message: string }) => void }) {
+function WebsiteSection({ value, onSave }: { value: { open: boolean; message: string; hours: string }; onSave: (v: { open: boolean; message: string; hours: string }) => void }) {
   const [message, setMessage] = useState(value.message);
+  const [hours, setHours] = useState(value.hours);
   return (
     <section className={`rounded-2xl border-2 p-4 ${value.open ? "border-success/50" : "border-danger/50"}`}>
       <h2 className="text-lg font-semibold">Website orders</h2>
       <p className="mt-1 text-sm">{value.open ? "The website is taking orders." : "The website is NOT taking orders. Visitors can read the menu only."}</p>
+      <label className="mt-3 block text-sm font-medium">Order timing shown on the website</label>
+      <div className="flex gap-2"><Input value={hours} maxLength={80} onChange={(e) => setHours(e.target.value)} /><Button variant="secondary" onClick={() => onSave({ open: value.open, message, hours })}>Save timing</Button></div>
       <label className="mt-3 block text-sm font-medium">Message shown to visitors while orders are off</label>
       <Input value={message} maxLength={240} placeholder="We are not taking website orders right now. Takeaway only." onChange={(e) => setMessage(e.target.value)} />
       <div className="mt-3 flex gap-2">
-        <Button variant={value.open ? "danger" : "success"} onClick={() => onSave({ open: !value.open, message })}>{value.open ? "Stop taking website orders" : "Start taking website orders"}</Button>
-        {!value.open && <Button variant="secondary" onClick={() => onSave({ open: false, message })}>Save message</Button>}
+        <Button variant={value.open ? "danger" : "success"} onClick={() => onSave({ open: !value.open, message, hours })}>{value.open ? "Stop taking website orders" : "Start taking website orders"}</Button>
+        {!value.open && <Button variant="secondary" onClick={() => onSave({ open: false, message, hours })}>Save message</Button>}
       </div>
     </section>
   );

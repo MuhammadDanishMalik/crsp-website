@@ -137,12 +137,15 @@ export async function deliveryConfig(): Promise<DeliveryConfig> {
   return { lat: ok ? st.shopLat! : DEFAULT_SHOP.lat, lng: ok ? st.shopLng! : DEFAULT_SHOP.lng, extraPerKm: typeof st.deliveryExtraPerKm === "number" ? st.deliveryExtraPerKm : DEFAULT_EXTRA_PER_KM, confirmed: ok };
 }
 
+/** Shown on the website; changeable in Admin → Settings → Website orders. */
+export const DEFAULT_HOURS = "12:00 PM to 1:00 AM, every day";
+
 export const DEFAULT_CLOSED_MESSAGE = "We are not taking website orders right now. You are welcome to visit us at the shop for takeaway, or call us.";
 
 /** Whether the website takes orders (off until the owner switches it on in Admin → Settings), and the note shown while it is off. */
-export async function websiteOrderStatus(): Promise<{ open: boolean; message: string }> {
+export async function websiteOrderStatus(): Promise<{ open: boolean; message: string; hours: string }> {
   const db = await getDb();
   const [b] = await db.select().from(s.business).limit(1);
-  const st = (b?.settings ?? {}) as { websiteOrdersOpen?: boolean; websiteClosedMessage?: string };
-  return { open: st.websiteOrdersOpen === true, message: st.websiteClosedMessage?.trim() || DEFAULT_CLOSED_MESSAGE };
+  const st = (b?.settings ?? {}) as { websiteOrdersOpen?: boolean; websiteClosedMessage?: string; websiteHours?: string };
+  return { open: st.websiteOrdersOpen === true, message: st.websiteClosedMessage?.trim() || DEFAULT_CLOSED_MESSAGE, hours: st.websiteHours?.trim() || DEFAULT_HOURS };
 }

@@ -9,6 +9,7 @@ import { PermissionError, getSession } from "@/lib/auth/session";
 import { restoreForOrder } from "@/lib/inventory/stock";
 import { cancelInvoiceFor } from "@/lib/tax/fiscalize";
 import { publish } from "@/lib/realtime/bus";
+import { getOpenShift } from "@/lib/queries/shift";
 
 export type WebsiteOrderRow = {
   orderId: string; orderNo: string; state: "new" | "accepted" | "rejected"; createdAt: string; total: number;
@@ -35,13 +36,15 @@ export async function listWebsiteOrders(): Promise<{ ok: true; rows: WebsiteOrde
     const ids = w.map((r) => r.o.id);
     const items = ids.length ? await db.select().from(s.orderItems).where(and(inArray(s.orderItems.orderId, ids), eq(s.orderItems.isVoided, false))) : [];
     const mods = items.length ? await db.select().from(s.orderItemModifiers).where(inArray(s.orderItemModifiers.orderItemId, items.map((i) => i.id))) : [];
+    const customerIds = [...new Set(w.map((r) => r.o.customerId).filter((x): x is string => !!x))];
+    const people = customerIds.length ? await db.select({ id: s.customers.id, phone: s.customers.phone }).from(s.customers).where(inArray(s.customers.id, customerIds)) : [];
     const rank = { new: 0, accepted: 1, rejected: 2 } as const;
     const rows: WebsiteOrderRow[] = w.map(({ w: x, o }) => {
       return {
         orderId: o.id, orderNo: o.orderNo, state: x.state as WebsiteOrderRow["state"], createdAt: o.createdAt.toISOString(), total: o.total,
         customerName: o.customerName ?? "", address: o.deliveryAddress ?? "", mapsUrl: x.lat != null && x.lng != null ? `https://www.google.com/maps?q=${x.lat},${x.lng}` : null, note: x.note,
         items: items.filter((i) => i.orderId === o.id).map((i) => ({ name: i.nameSnapshot, qty: i.quantity, note: i.note, mods: mods.filter((m) => m.orderItemId === i.id).map((m) => m.nameSnapshot) })),
-        phone: x.phone, whatsapp: x.whatsapp ?? x.phone,
+        phone: people.find((c) => c.id === o.customerId)?.phone ?? x.phone, whatsapp: x.whatsapp ?? x.phone, // an edited phone number wins
       };
     }).sort((a, b) => rank[a.state] - rank[b.state]);
     return { ok: true, rows, newCount: rows.filter((r) => r.state === "new").length };
@@ -62,10 +65,13 @@ export async function decideWebsiteOrder(orderId: string, decision: "accept" | "
     if (!row) return { ok: false, error: "Order not found" };
     if (row.w.state !== "new") return { ok: false, error: `This order was already ${row.w.state}` };
     const now = new Date();
+    const shift = decision === "accept" ? await getOpenShift(session.terminalId, session.staffId) : null; // read before the transaction opens
     await db.transaction(async (tx) => {
       await tx.update(s.websiteOrders).set({ state: decision === "accept" ? "accepted" : "rejected", decidedAt: now, decidedBy: session.staffId }).where(eq(s.websiteOrders.orderId, orderId));
       if (decision === "accept") {
-        await tx.update(s.orders).set({ status: "sent", updatedAt: now }).where(eq(s.orders.id, orderId));
+        // from here it is an ordinary order of the person and till that accepted it (their shift, their list, they can edit it)
+        await tx.update(s.orders).set({ status: "sent", updatedAt: now, createdBy: session.staffId, ...(shift ? { shiftId: shift.id, terminalId: shift.terminalId } : {}) }).where(eq(s.orders.id, orderId));
+        if (shift) await tx.update(s.payments).set({ shiftId: shift.id }).where(eq(s.payments.orderId, orderId));
         await tx.insert(s.deliveries).values({ orderId, branchId: row.o.branchId, cashToCollect: row.o.total }).onConflictDoNothing();
       } else {
         await tx.update(s.payments).set({ status: "refunded" }).where(eq(s.payments.orderId, orderId));

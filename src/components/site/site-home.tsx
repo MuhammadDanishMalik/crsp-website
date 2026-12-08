@@ -21,7 +21,7 @@ type Line = { key: string; itemId: string; name: string; price: number; qty: num
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
 const imageOf = (i: PosItem) => dealImage(i.name); // only the deal photos from the menu card; regular items show no picture
-export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
+export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string; hours: string }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
@@ -75,7 +75,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
           <p className="text-sm font-bold uppercase tracking-widest text-[#d62828]">CRSP Watta Khail Chowk · Mianwali</p>
           <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Crispy. Juicy. Spicy.</h1>
           <p className="mx-auto mt-3 max-w-xl text-zinc-600">Real Saudi-style spicy injected broast, burgers, wraps, wings and deals — hot to your door. Pay cash on delivery.</p>
-          {closed ? <ClosedNotice message={orders.message} /> : <BusyNotice />}
+          {closed ? <ClosedNotice message={orders.message} /> : <OpenNotice hours={orders.hours} />}
           {!closed && openingOfferBps() > 0 && (
             <div className="mx-auto mt-8 max-w-xl drop-shadow-[0_2px_10px_rgba(0,0,0,.14)]">
               <div className="ticket flex items-stretch">
@@ -183,11 +183,11 @@ function ClosedNotice({ message }: { message: string }) {
   );
 }
 
-function BusyNotice() {
+function OpenNotice({ hours }: { hours: string }) {
   return (
-    <div role="status" className="mx-auto mt-5 flex max-w-xl items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-left text-sm text-amber-900">
+    <div role="status" className="mx-auto mt-5 flex max-w-xl items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm text-emerald-900">
       <Clock size={22} className="mt-0.5 shrink-0" />
-      <p><b>We are very busy right now.</b> Because of our grand opening, replies and deliveries may take a little longer than usual. Thank you for your patience — we are working on it.</p>
+      <p><b>Our website is open and we are taking orders.</b><span className="mt-1 block">Order timing: <b>{hours}</b></span></p>
     </div>
   );
 }

@@ -55,19 +55,23 @@ export function PosScreen({ menu, me, shiftOpenedAt, offline }: PosProps) {
   }, 30_000);
   useEffect(() => { if (me.can.hold) void listHeld().then((l) => setHeldCount(l.length)); }, [me.can.hold]);
 
-  // Orders page → "Edit": /order?edit=<id> loads that order into this screen (existing lines + / − and new items), then the address bar is cleaned.
+  // Load an already-rung order into this screen (existing lines + / − and new items, then "Update order").
+  const startEditing = (id: string) => {
+    if (useCart.getState().lines.length && !confirm("The order on screen will be cleared to edit this one. Continue?")) return;
+    void loadOrderForEdit(id).then((r) => {
+      if (!r.ok) return setToast(r.error);
+      if (r.blocked) return setToast(r.blocked);
+      useCart.getState().startEdit({ orderId: id, orderNo: r.orderNo, lines: r.lines });
+    });
+  };
+  // Orders page → "Edit": /order?edit=<id>, then the address bar is cleaned.
   const editStarted = useRef(false);
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("edit");
     if (!id || editStarted.current) return;
     editStarted.current = true;
     window.history.replaceState(null, "", "/order");
-    if (cart.lines.length && !confirm("The order on screen will be cleared to edit this one. Continue?")) return;
-    void loadOrderForEdit(id).then((r) => {
-      if (!r.ok) return setToast(r.error);
-      if (r.blocked) return setToast(r.blocked);
-      cart.startEdit({ orderId: id, orderNo: r.orderNo, lines: r.lines });
-    });
+    startEditing(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -153,7 +157,7 @@ export function PosScreen({ menu, me, shiftOpenedAt, offline }: PosProps) {
             <button key={tp.id} onClick={() => cart.set({ orderType: tp.id })}
               className={cn("flex h-12 flex-col items-center justify-center whitespace-nowrap rounded-xl px-3 font-semibold leading-tight transition", cart.orderType === tp.id ? "bg-brand text-brand-fg" : "text-muted hover:text-foreground")}>{t(`types.${tp.id}`)}<Key k={({ dine_in: "F6", takeaway: "F7", delivery: "F9", drive_thru: "F3", online: "" } as Record<string, string>)[tp.id]} /></button>
           ))}
-          <WebsiteTab />
+          <WebsiteTab onEdit={startEditing} />
         </div>
         {needsDetails && (
           <button onClick={() => setDetails(true)} className={cn("h-12 rounded-xl border px-4 text-sm font-semibold", detailsOk ? "border-border" : "border-warn text-warn")}>

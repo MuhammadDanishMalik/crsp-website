@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import { BellRing, MapPin, Phone, Printer, User } from "lucide-react";
+import { BellRing, MapPin, Pencil, Phone, Printer, User } from "lucide-react";
+import { EditCustomerDialog } from "@/components/orders/edit-customer-dialog";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 import { decideWebsiteOrder, listWebsiteOrders, type WebsiteOrderRow } from "@/lib/actions/website-orders";
 import { useBranchEvents } from "@/lib/realtime/use-events";
@@ -16,7 +17,7 @@ const beep = () => playTones([880, 1175, 880, 1175]);
 const phoneForWa = (p: string) => { const d = p.replace(/\D/g, ""); return d.startsWith("92") ? d : d.startsWith("0") ? `92${d.slice(1)}` : d; };
 
 /** POS "Website" tab: orders from the website wait here until the kitchen accepts them; a sound rings for every new one. */
-export function WebsiteTab() {
+export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<WebsiteOrderRow[]>([]);
   const [newCount, setNewCount] = useState(0);
@@ -24,6 +25,7 @@ export function WebsiteTab() {
   const [busy, startBusy] = useTransition();
   const [msg, setMsg] = useState("");
   const lastNew = useRef(0);
+  const [details, setDetails] = useState<WebsiteOrderRow | null>(null);
 
   const refresh = useCallback(async () => {
     const r = await listWebsiteOrders();
@@ -39,10 +41,11 @@ export function WebsiteTab() {
 
   const decide = (id: string, d: "accept" | "reject") => startBusy(async () => {
     const r = await decideWebsiteOrder(id, d);
-    setMsg(r.ok ? (d === "accept" ? "Accepted: it is now on the kitchen screen" : "Order rejected") : r.error);
+    setMsg(r.ok ? (d === "accept" ? "Accepted. Printing the kitchen slip and the receipt…" : "Order rejected") : r.error);
     await refresh();
+    if (r.ok && d === "accept") setMsg(`Accepted. ${await printReceipt(id)}`); // same two slips as a counter order
   });
-  const print = (id: string) => startBusy(async () => { setMsg((await printReceipt(id, true)) || "Printing…"); });
+  const print = (id: string, receiptOnly: boolean) => startBusy(async () => { setMsg((await printReceipt(id, receiptOnly)) || "Printing…"); });
 
   return (
     <>
@@ -85,10 +88,21 @@ export function WebsiteTab() {
                     <Button variant="danger" size="lg" disabled={busy} onClick={() => { if (confirm(`Reject website order #${o.orderNo}?`)) decide(o.orderId, "reject"); }}>Reject</Button>
                   </div>
                 )}
-                {o.state === "accepted" && <Button variant="secondary" size="lg" className="mt-3 w-full" disabled={busy} onClick={() => print(o.orderId)}><Printer size={18} />Print delivery receipt</Button>}
+                {o.state === "accepted" && (
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <Button variant="success" size="lg" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />Edit items</Button>
+                    <Button variant="secondary" size="lg" disabled={busy} onClick={() => setDetails(o)}><User size={18} />Edit name / phone / address</Button>
+                    <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, false)}><Printer size={18} />Print kitchen + receipt</Button>
+                    <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, true)}><Printer size={18} />Receipt only</Button>
+                  </div>
+                )}
               </div>
             ))}
           </div>
+          {details && (
+            <EditCustomerDialog orderId={details.orderId} orderNo={details.orderNo} initial={{ name: details.customerName, phone: details.phone, address: details.address }}
+              onClose={() => setDetails(null)} onSaved={(reprint) => { const id = details.orderId; setDetails(null); void refresh(); if (reprint) print(id, true); }} />
+          )}
         </Modal>
       )}
     </>

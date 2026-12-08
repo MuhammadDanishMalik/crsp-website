@@ -54,7 +54,7 @@ async function loadContext(session: Session, orderId: string) {
   const [o] = await db.select().from(s.orders).where(and(eq(s.orders.id, orderId), eq(s.orders.branchId, session.branchId)));
   if (!o) throw new UserError("Order not found");
   if (["voided", "refunded", "held"].includes(o.status)) throw new UserError("This order is closed and cannot be edited");
-  if (o.createdBy !== session.staffId && !session.can("order.view_all")) throw new UserError("You can only edit your own orders");
+  if (o.createdBy !== session.staffId && o.aggregatorName !== "Website" && !session.can("order.view_all")) throw new UserError("You can only edit your own orders"); // website orders belong to the counter
   if (o.loyaltyPointsRedeemed > 0) throw new UserError("This order used loyalty points. Void it and enter it again instead of editing.");
   const [pays, refunds, discount, delivery] = await Promise.all([
     db.select().from(s.payments).where(eq(s.payments.orderId, orderId)),

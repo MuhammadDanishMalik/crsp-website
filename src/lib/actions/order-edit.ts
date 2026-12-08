@@ -24,7 +24,7 @@ export async function updateOrderCustomer(orderId: string, raw: unknown): Promis
     const [o] = await db.select().from(s.orders).where(and(eq(s.orders.id, orderId), eq(s.orders.branchId, session.branchId)));
     if (!o) throw new UserError("Order not found");
     if (o.status === "voided") throw new UserError("A voided order cannot be edited");
-    if (o.createdBy !== session.staffId && !session.can("order.view_all")) throw new UserError("You can only edit your own orders");
+    if (o.createdBy !== session.staffId && o.aggregatorName !== "Website" && !session.can("order.view_all")) throw new UserError("You can only edit your own orders"); // website orders belong to the counter
     if (o.type === "delivery" && !v.address) throw new UserError("A delivery order needs an address");
     let customerId: string | null = null;
     if (phone) {

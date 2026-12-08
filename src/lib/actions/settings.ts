@@ -133,8 +133,8 @@ export async function saveBusiness(raw: unknown): Promise<R> {
 export async function setWebsiteOrdering(raw: unknown): Promise<R> {
   return guard(async () => {
     const session = await requirePermission("settings.business");
-    const v = z.object({ open: z.boolean(), message: z.string().trim().max(240) }).parse(raw);
-    await mergeBusinessSettings({ websiteOrdersOpen: v.open, websiteClosedMessage: v.message });
+    const v = z.object({ open: z.boolean(), message: z.string().trim().max(240), hours: z.string().trim().max(80) }).parse(raw);
+    await mergeBusinessSettings({ websiteOrdersOpen: v.open, websiteClosedMessage: v.message, websiteHours: v.hours });
     await audit(session, { action: "settings.website_ordering", entity: "business", after: v });
     revalidatePath("/admin/settings");
     revalidatePath("/");

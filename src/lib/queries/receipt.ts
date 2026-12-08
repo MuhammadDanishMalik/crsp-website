@@ -15,7 +15,7 @@ export type ReceiptData = {
   taxLines: { name: string; rateBps: number; amount: number }[]; total: number;
   payments: { method: string; amount: number; tendered: number | null; change: number | null; status: string; reference: string | null }[];
   taxInvoiceNo: string | null; qr: string | null; taxPending: boolean;
-  notice?: string | null; // announcement printed above the footer
+  notice?: string | null; website?: { note: string | null } | null; // announcement printed above the footer
 };
 
 export async function loadReceipt(orderId: string): Promise<ReceiptData | null> {
@@ -33,6 +33,7 @@ export async function loadReceipt(orderId: string): Promise<ReceiptData | null> 
     o.customerId ? db.select().from(s.customers).where(eq(s.customers.id, o.customerId)) : Promise.resolve([]),
     db.select().from(s.taxInvoices).where(eq(s.taxInvoices.orderId, o.id)),
   ]);
+  const [web] = o.aggregatorName === "Website" ? await db.select({ note: s.websiteOrders.note }).from(s.websiteOrders).where(eq(s.websiteOrders.orderId, o.id)) : [];
   const mods = items.length ? await db.select().from(s.orderItemModifiers).where(inArray(s.orderItemModifiers.orderItemId, items.map((i) => i.id))) : [];
   const settings = (biz?.settings ?? {}) as { receiptHeader?: string; receiptFooter?: string; receiptFooterUr?: string };
   return {
@@ -47,6 +48,6 @@ export async function loadReceipt(orderId: string): Promise<ReceiptData | null> 
     subtotal: o.subtotal, discount: o.discountTotal, serviceCharge: o.serviceCharge, deliveryCharge: o.deliveryCharge,
     taxLines: taxLines.map((t) => ({ name: t.name, rateBps: t.rateBps, amount: t.amount })), total: o.total,
     payments: pays.map((p) => ({ method: p.method, amount: p.amount, tendered: p.tendered, change: p.changeGiven, status: p.status, reference: p.approvalCode ?? p.referenceNo })),
-    notice: receiptNotice(), taxInvoiceNo: inv?.authorityInvoiceNo ?? null, qr: inv?.qrPayload ?? null, taxPending: !!inv && !inv.authorityInvoiceNo,
+    website: web ? { note: web.note } : null, notice: receiptNotice(), taxInvoiceNo: inv?.authorityInvoiceNo ?? null, qr: inv?.qrPayload ?? null, taxPending: !!inv && !inv.authorityInvoiceNo,
   };
 }
