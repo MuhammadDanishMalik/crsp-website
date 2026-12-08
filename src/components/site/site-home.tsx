@@ -25,7 +25,10 @@ type Line = { key: string; itemId: string; name: string; price: number; qty: num
 
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
-const imageOf = (i: PosItem) => dealImage(i.name); // only the deal photos from the menu card; regular items show no picture
+// Drink photos the shop sent (small 256 px files in public/drinks).
+const DRINKS: [RegExp, string][] = [[/mirinda/i, "mirinda-citrus"], [/water/i, "mineral-water"], [/\bcan\b/i, "can-250"], [/1\.5\s*l/i, "bottle-1500"], [/\b1\s*l\b/i, "bottle-1000"], [/350\s*ml/i, "bottle-350"]];
+const drinkImage = (name: string) => { const d = DRINKS.find(([re]) => re.test(name)); return d ? `/drinks/${d[1]}.webp` : null; };
+const imageOf = (i: PosItem) => dealImage(i.name) ?? drinkImage(i.name); // deal photos and drink photos; other items show no picture
 export function SiteHome({ menu, orders, delivery, popular }: { popular: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
