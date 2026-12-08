@@ -35,7 +35,7 @@ body{width:${s.widthMm}mm;margin-left:${Math.max(0, (s.paper - s.widthMm) / 2)}m
 
 
 const customerBlock = (r: ReceiptData) => [
-  r.website ? `<div class="rule b">WEBSITE ORDER - CASH ON DELIVERY</div>` : "",
+  r.website ? `<div class="rule b">${r.type === "delivery" ? "WEBSITE ORDER - CASH ON DELIVERY" : "WEBSITE PICKUP - PAYS AT COUNTER"}</div>` : "",
   r.customer?.name || r.customer?.phone ? `<div>Customer: ${esc(r.customer?.name)} ${esc(r.customer?.phone)}</div>` : "",
   r.deliveryAddress ? `<div>Address: ${esc(r.deliveryAddress)}</div>` : "",
   r.website?.note ? `<div class="b">Note: ${esc(r.website.note)}</div>` : "",

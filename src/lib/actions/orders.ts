@@ -354,7 +354,9 @@ const websiteOrderSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(80),
   phone: z.string().trim().min(7, "Enter your phone number").max(20),
   whatsapp: z.string().trim().max(20).optional(),
-  address: z.string().trim().min(8, "Enter your full delivery address").max(300),
+  address: z.string().trim().max(300).default(""),
+  pickup: z.boolean().optional(), // takeaway ordered ahead: collected and paid at the counter
+  pickupIn: z.number().int().min(0).max(240).optional(), // minutes from now
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
   note: z.string().trim().max(200).optional(),
@@ -373,11 +375,6 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     if (!b) return { ok: false, error: "Ordering is closed right now. Please call us." };
     const phone = v.phone.replace(/[^\d+]/g, "");
     if (phone.length < 7 || phone.length > 15) return { ok: false, error: "Phone number looks wrong" };
-    // Delivery area: needs the customer's shared location; the distance decides the extra charge (computed here, never trusted from the page).
-    if (v.lat == null || v.lng == null) return { ok: false, error: "Please share your location (tap “Use my current location”) so we can check that we deliver to you." };
-    const cfg = await deliveryConfig();
-    const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.extraPerKm);
-    if (quote.zone === "outside") return { ok: false, error: `Sorry, you are about ${quote.km} km away. We deliver up to ${MAX_RADIUS_KM} km from the shop.` };
     const open = await db.select({ id: s.websiteOrders.orderId }).from(s.websiteOrders).where(and(eq(s.websiteOrders.branchId, b.id), eq(s.websiteOrders.phone, phone), eq(s.websiteOrders.state, "new")));
     if (open.length >= 3) return { ok: false, error: "You already have orders waiting for confirmation. Please wait for our call." };
     const [owner] = await db.select({ id: s.staff.id }).from(s.staff).innerJoin(s.roles, eq(s.roles.id, s.staff.roleId)).where(eq(s.roles.key, "owner")).limit(1);
@@ -387,11 +384,27 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
       staffId: owner.id, name: "Website", roleKey: "owner", roleName: "Website", discountLimitBps: 0, branchId: b.id, branchName: b.name,
       terminalId: null, terminalName: null, kind: "pos", permissions: allowed, can: (p) => allowed.has(p),
     };
-    const loc = v.lat != null && v.lng != null ? `https://www.google.com/maps?q=${v.lat},${v.lng}` : undefined;
+    const whatsapp = v.whatsapp?.replace(/[^\d+]/g, "") || phone;
+    if (v.pickup) {
+      // Takeaway ordered ahead: no address or location; the customer pays at the counter when collecting.
+      const mins = v.pickupIn ?? 20;
+      const at = new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" }).format(new Date(Date.now() + mins * 60_000));
+      return await createOrderInner({
+        clientId: v.clientId, type: "takeaway", customerPhone: phone, customerName: v.name,
+        lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
+      }, { session, website: { whatsapp, note: [`PICKUP at about ${at} (in ${mins} min) · pays at the counter`, v.note].filter(Boolean).join(" · ") } });
+    }
+    if (v.address.length < 8) return { ok: false, error: "Enter your full delivery address" };
+    // Delivery area: needs the customer's shared location; the distance decides the extra charge (computed here, never trusted from the page).
+    if (v.lat == null || v.lng == null) return { ok: false, error: "Please share your location (tap “Use my current location”) so we can check that we deliver to you." };
+    const cfg = await deliveryConfig();
+    const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.extraPerKm);
+    if (quote.zone === "outside") return { ok: false, error: `Sorry, you are about ${quote.km} km away. We deliver up to ${MAX_RADIUS_KM} km from the shop.` };
+    const loc = `https://www.google.com/maps?q=${v.lat},${v.lng}`;
     return await createOrderInner({
       clientId: v.clientId, type: "delivery", customerPhone: phone, customerName: v.name, deliveryAddress: v.address,
       lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
-    }, { session, website: { whatsapp: v.whatsapp?.replace(/[^\d+]/g, "") || phone, lat: v.lat, lng: v.lng, locationText: loc, note: [`${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra } });
+    }, { session, website: { whatsapp, lat: v.lat, lng: v.lng, locationText: loc, note: [`${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra } });
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Please check your details" };
     if (e instanceof OrderError || e instanceof PermissionError) return { ok: false, error: e.message };

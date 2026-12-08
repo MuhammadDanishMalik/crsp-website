@@ -15,7 +15,7 @@ export type WebsiteOrderRow = {
   orderId: string; orderNo: string; state: "new" | "accepted" | "rejected"; createdAt: string; total: number;
   customerName: string; address: string; mapsUrl: string | null; note: string | null;
   items: { name: string; qty: number; mods: string[]; note: string | null }[];
-  phone: string; whatsapp: string;
+  phone: string; whatsapp: string; pickup: boolean; paid: boolean;
 };
 
 async function kitchenSession() {
@@ -44,7 +44,7 @@ export async function listWebsiteOrders(): Promise<{ ok: true; rows: WebsiteOrde
         orderId: o.id, orderNo: o.orderNo, state: x.state as WebsiteOrderRow["state"], createdAt: o.createdAt.toISOString(), total: o.total,
         customerName: o.customerName ?? "", address: o.deliveryAddress ?? "", mapsUrl: x.lat != null && x.lng != null ? `https://www.google.com/maps?q=${x.lat},${x.lng}` : null, note: x.note,
         items: items.filter((i) => i.orderId === o.id).map((i) => ({ name: i.nameSnapshot, qty: i.quantity, note: i.note, mods: mods.filter((m) => m.orderItemId === i.id).map((m) => m.nameSnapshot) })),
-        phone: people.find((c) => c.id === o.customerId)?.phone ?? x.phone, whatsapp: x.whatsapp ?? x.phone, // an edited phone number wins
+        pickup: o.type !== "delivery", paid: o.status === "completed", phone: people.find((c) => c.id === o.customerId)?.phone ?? x.phone, whatsapp: x.whatsapp ?? x.phone, // an edited phone number wins
       };
     }).sort((a, b) => rank[a.state] - rank[b.state]);
     return { ok: true, rows, newCount: rows.filter((r) => r.state === "new").length };
@@ -72,7 +72,7 @@ export async function decideWebsiteOrder(orderId: string, decision: "accept" | "
         // from here it is an ordinary order of the person and till that accepted it (their shift, their list, they can edit it)
         await tx.update(s.orders).set({ status: "sent", updatedAt: now, createdBy: session.staffId, ...(shift ? { shiftId: shift.id, terminalId: shift.terminalId } : {}) }).where(eq(s.orders.id, orderId));
         if (shift) await tx.update(s.payments).set({ shiftId: shift.id }).where(eq(s.payments.orderId, orderId));
-        await tx.insert(s.deliveries).values({ orderId, branchId: row.o.branchId, cashToCollect: row.o.total }).onConflictDoNothing();
+        if (row.o.type === "delivery") await tx.insert(s.deliveries).values({ orderId, branchId: row.o.branchId, cashToCollect: row.o.total }).onConflictDoNothing();
       } else {
         await tx.update(s.payments).set({ status: "refunded" }).where(eq(s.payments.orderId, orderId));
         await restoreForOrder(tx, orderId, row.o.branchId, session.staffId);
@@ -88,6 +88,35 @@ export async function decideWebsiteOrder(orderId: string, decision: "accept" | "
     await audit(session, { action: decision === "accept" ? "website.accept" : "website.reject", entity: "order", entityId: orderId });
     publish(session.branchId, { type: decision === "accept" ? "kds.changed" : "order.voided", orderId });
     revalidatePath("/admin/orders");
+    return { ok: true };
+  } catch (e) {
+    if (e instanceof PermissionError) return { ok: false, error: e.message };
+    console.error(e);
+    return { ok: false, error: "Something went wrong" };
+  }
+}
+
+/** A website pickup order was collected: the customer paid cash at the counter. */
+export async function markPickupPaid(orderId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const session = await kitchenSession();
+    const db = await getDb();
+    const [o] = await db.select().from(s.orders).where(and(eq(s.orders.id, orderId), eq(s.orders.branchId, session.branchId)));
+    if (!o || o.type === "delivery") return { ok: false, error: "Not a website pickup order" };
+    const [w] = await db.select({ state: s.websiteOrders.state }).from(s.websiteOrders).where(eq(s.websiteOrders.orderId, orderId));
+    if (!w) return { ok: false, error: "Not a website pickup order" };
+    if (w.state !== "accepted") return { ok: false, error: "Accept the order first" };
+    if (o.status === "completed") return { ok: true };
+    if (o.status === "voided") return { ok: false, error: "This order was cancelled" };
+    const shift = await getOpenShift(session.terminalId, session.staffId); // read before the transaction opens
+    const now = new Date();
+    await db.transaction(async (tx) => {
+      await tx.update(s.payments).set({ status: "confirmed", confirmedAt: now, confirmedBy: session.staffId, amount: o.total, tendered: o.total, ...(shift ? { shiftId: shift.id } : {}) })
+        .where(and(eq(s.payments.orderId, orderId), eq(s.payments.status, "pending")));
+      await tx.update(s.orders).set({ status: "completed", amountPaid: o.total, completedAt: now, updatedAt: now }).where(eq(s.orders.id, orderId));
+    });
+    await audit(session, { action: "website.pickup_paid", entity: "order", entityId: orderId });
+    publish(session.branchId, { type: "order.updated", orderId });
     return { ok: true };
   } catch (e) {
     if (e instanceof PermissionError) return { ok: false, error: e.message };

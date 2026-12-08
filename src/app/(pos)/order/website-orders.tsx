@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { BellRing, MapPin, Pencil, Phone, Printer, User } from "lucide-react";
 import { EditCustomerDialog } from "@/components/orders/edit-customer-dialog";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
-import { decideWebsiteOrder, listWebsiteOrders, type WebsiteOrderRow } from "@/lib/actions/website-orders";
+import { decideWebsiteOrder, listWebsiteOrders, markPickupPaid, type WebsiteOrderRow } from "@/lib/actions/website-orders";
 import { useBranchEvents } from "@/lib/realtime/use-events";
 import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
@@ -60,10 +60,11 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
           {!rows.length && <p className="py-12 text-center text-lg text-muted">No website orders in the last 24 hours</p>}
           <div className="space-y-4">
             {rows.map((o) => (
-              <div key={o.orderId} className={cn("rounded-2xl border-2 p-4", o.state === "new" ? "border-danger bg-danger/5" : o.state === "accepted" ? "border-success/50" : "border-border opacity-60")}>
+              <div key={o.orderId} className={cn("rounded-2xl border-2 p-4", o.state === "new" ? "border-danger bg-danger/5" : o.state === "accepted" ? (o.pickup && !o.paid ? "border-warn bg-warn/5" : "border-success/50") : "border-border opacity-60")}>
                 <div className="flex items-center justify-between gap-3">
                   <div><span className="text-2xl font-black">#{o.orderNo}</span><span className="ml-2 text-sm text-muted">{new Date(o.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span></div>
                   <span className={cn("rounded-lg px-2.5 py-1 text-xs font-bold uppercase", o.state === "new" ? "bg-danger text-white" : o.state === "accepted" ? "bg-success/20 text-success" : "bg-surface-2 text-muted")}>{o.state === "new" ? "New — waiting" : o.state}</span>
+                  {o.pickup && <span className="rounded-lg bg-warn px-2.5 py-1 text-xs font-black uppercase text-white">Pickup</span>}
                   <span className="text-xl font-black tabular-nums">{formatPKR(o.total)}</span>
                 </div>
                 <ul className="mt-3 space-y-1">
@@ -73,7 +74,7 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                 </ul>
                 <div className="mt-3 space-y-2 rounded-xl bg-surface-2 p-3 text-sm">
                   <p className="flex items-center gap-1.5 text-base"><User size={16} className="shrink-0" /><b>{o.customerName || "Name not saved"}</b></p>
-                  <p className="flex items-start gap-1.5"><MapPin size={16} className="mt-0.5 shrink-0" />{o.address || "Address not saved"}</p>
+                  {o.pickup ? <p className="font-bold">Picks up at the counter · pays here</p> : <p className="flex items-start gap-1.5"><MapPin size={16} className="mt-0.5 shrink-0" />{o.address || "Address not saved"}</p>}
                   {o.mapsUrl && <a href={o.mapsUrl} target="_blank" rel="noreferrer" className="inline-block font-semibold text-brand underline">Open customer location on map</a>}
                   {o.note && <p className="text-muted">Note: {o.note}</p>}
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -90,8 +91,11 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                 )}
                 {o.state === "accepted" && (
                   <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <Button variant="success" size="lg" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />Edit items</Button>
-                    <Button variant="secondary" size="lg" disabled={busy} onClick={() => setDetails(o)}><User size={18} />Edit name / phone / address</Button>
+                    {o.pickup && (o.paid
+                      ? <p className="flex h-12 items-center justify-center rounded-xl bg-success/15 font-bold text-success sm:col-span-2">Collected and paid</p>
+                      : <Button variant="success" size="lg" className="sm:col-span-2" disabled={busy} onClick={() => startBusy(async () => { const r = await markPickupPaid(o.orderId); setMsg(r.ok ? `#${o.orderNo} paid and collected` : r.error); await refresh(); })}>Customer paid {formatPKR(o.total)} · collected</Button>)}
+                    <Button variant={o.pickup ? "secondary" : "success"} size="lg" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />Edit items</Button>
+                    <Button variant="secondary" size="lg" disabled={busy} onClick={() => setDetails(o)}><User size={18} />{o.pickup ? "Edit name / phone" : "Edit name / phone / address"}</Button>
                     <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, false)}><Printer size={18} />Print kitchen + receipt</Button>
                     <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, true)}><Printer size={18} />Receipt only</Button>
                   </div>
