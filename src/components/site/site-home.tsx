@@ -1,7 +1,7 @@
 "use client";
 import { Oswald } from "next/font/google";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
 import { Logo } from "@/components/brand/logo";
 import { formatPKR } from "@/lib/domain/money";
@@ -74,14 +74,10 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
         </div>
       </header>
 
-      <section className="border-b border-zinc-100 bg-white">
-        <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 text-center sm:pt-6">
-          <BannerSlider slides={bannerSlides(menu.items, popular)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
-          <p className="mt-7 text-xs font-bold uppercase tracking-widest text-[#d62828] sm:text-sm">CRSP Watta Khail Chowk · Mianwali</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">Crispy. Juicy. Spicy.</h1>
-          <p className="mx-auto mt-3 max-w-xl text-zinc-600">Real Saudi-style spicy injected broast, burgers, wraps, wings and deals — hot to your door. Pay cash on delivery.</p>
-          {closed ? <ClosedNotice message={orders.message} /> : <OpenNotice hours={orders.hours} />}
-          <SocialRow links={orders.social} />
+      <Hero items={menu.items} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <Facts closed={closed} hours={orders.hours} links={orders.social} />
+      {closed && <div className="px-4 text-center"><ClosedNotice message={orders.message} /></div>}
+      <div className="px-4">
           {!closed && openingOfferBps() > 0 && (
             <div className="mx-auto mt-8 max-w-xl drop-shadow-[0_2px_10px_rgba(0,0,0,.14)]">
               <div className="ticket flex items-stretch">
@@ -98,9 +94,8 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
               </div>
             </div>
           )}
-          <div className="mt-6"><a href="#menu" className="btn-shine inline-block rounded-full bg-zinc-900 px-6 py-3 font-bold text-white hover:bg-zinc-700">See the menu</a></div>
-        </div>
-      </section>
+      </div>
+      <PopularRow items={menu.items} popular={popular} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       {deals.length > 0 && (
         <section className="mx-auto max-w-6xl px-4 pt-10">
@@ -182,12 +177,11 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
   );
 }
 
-/** Shown at the top while the kitchen is flooded with opening-week orders. */
 /* eslint-disable @next/next/no-img-element */
 type Choice = { key: string; label: string; price: number; add: () => void };
 type Offer = { id: string; title: string; line: string; photos: { src: string; alt: string }[]; choices: Choice[] };
 
-/** Poster style offer: cream card, big name and price, photo on one side. Pick a size, the price changes; tap the small photos to look. */
+/** One dish with its sizes: large photo beside the name, price and "Add to basket". */
 function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; closed: boolean }) {
   const [choice, setChoice] = useState(0);
   const [photo, setPhoto] = useState(0);
@@ -195,39 +189,34 @@ function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; close
   useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(false), 1600); return () => clearTimeout(t); }, [added]);
   const c = offer.choices[Math.min(choice, offer.choices.length - 1)];
   if (!c) return null;
-  const rupees = Math.round(c.price / 100).toLocaleString("en-PK");
   return (
-    <section aria-labelledby={offer.id} className={`group relative flex flex-col overflow-hidden rounded-[2rem] bg-[#fdf3dc] shadow-lg transition-shadow hover:shadow-2xl sm:min-h-[340px] ${flip ? "sm:flex-row-reverse" : "sm:flex-row"}`}>
-      <div className="relative h-60 shrink-0 overflow-hidden sm:h-auto sm:w-[52%]">
-        <img src={offer.photos[photo].src} alt={offer.photos[photo].alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
+    <section aria-labelledby={offer.id} className="grid overflow-hidden rounded-xl bg-[#f6f3ee] md:grid-cols-2">
+      <div className={`relative h-64 md:h-[400px] ${flip ? "md:order-2" : ""}`}>
+        <img src={offer.photos[photo].src} alt={offer.photos[photo].alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
         {offer.photos.length > 1 && (
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+          <div className="absolute bottom-3 left-3 flex gap-2">
             {offer.photos.map((ph, n) => (
-              <button key={ph.src} onClick={() => setPhoto(n)} aria-label={`Photo ${n + 1}`} aria-pressed={n === photo} className={`h-12 w-12 overflow-hidden rounded-xl border-2 shadow ${n === photo ? "border-[#e63312]" : "border-white/80"}`}>
+              <button key={ph.src} onClick={() => setPhoto(n)} aria-label={`Photo ${n + 1}`} aria-pressed={n === photo} className={`h-12 w-12 overflow-hidden rounded-md border-2 ${n === photo ? "border-white" : "border-transparent opacity-70"}`}>
                 <img src={ph.src} alt="" loading="lazy" className="h-full w-full object-cover" />
               </button>
             ))}
           </div>
         )}
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center p-6 sm:p-8">
-        <h2 id={offer.id} className={`${display.className} text-4xl font-bold uppercase leading-[1.05] text-[#2b2b2b] sm:text-5xl`}>{offer.title}</h2>
-        <p className="mt-2 font-semibold text-zinc-600">{offer.line}</p>
-        {offer.choices.length > 1 && (
-          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose size">
+      <div className="flex flex-col justify-center p-6 md:p-12">
+        <h2 id={offer.id} className={`${display.className} text-3xl font-bold uppercase leading-tight text-zinc-900 md:text-[2.75rem]`}>{offer.title}</h2>
+        <p className="mt-2 text-zinc-600">{offer.line}</p>
+        {offer.choices.length > 1 ? (
+          <div className="mt-6 inline-flex w-fit overflow-hidden rounded-md border border-zinc-300 bg-white" role="group" aria-label="Choose size">
             {offer.choices.map((x, n) => (
-              <button key={x.key} onClick={() => setChoice(n)} aria-pressed={n === choice} className={`h-10 rounded-full border-2 px-4 text-sm font-bold ${n === choice ? "border-[#e63312] bg-[#e63312] text-white" : "border-[#e63312]/30 bg-white text-zinc-800"}`}>{x.label}</button>
+              <button key={x.key} onClick={() => setChoice(n)} aria-pressed={n === choice} className={`h-10 border-l border-zinc-300 px-4 text-sm font-semibold first:border-l-0 ${n === choice ? "bg-zinc-900 text-white" : "text-zinc-700 hover:bg-zinc-100"}`}>{x.label}</button>
             ))}
           </div>
-        )}
-        <div className="mt-4 flex items-end gap-2 text-[#e63312]">
-          <span className="pb-2 text-sm font-bold leading-tight text-zinc-600">only<br /><span className="text-xl text-[#2b2b2b]">Rs</span></span>
-          <span className={`${display.className} text-7xl font-bold leading-none tabular-nums`}>{rupees}</span>
-          {offer.choices.length === 1 && <span className="pb-2 text-sm font-bold text-zinc-600">{c.label}</span>}
+        ) : <p className="mt-6 text-sm font-semibold uppercase tracking-wide text-zinc-500">{c.label}</p>}
+        <div className="mt-6 flex flex-wrap items-center gap-6">
+          <p className={`${display.className} text-4xl font-bold text-zinc-900`}>Rs <span className="tabular-nums">{Math.round(c.price / 100).toLocaleString("en-PK")}</span></p>
+          {!closed && <button onClick={() => { c.add(); setAdded(true); }} className="h-12 rounded-md bg-[#d62828] px-7 font-semibold text-white hover:bg-[#b81f1f]">{added ? "Added ✓" : "Add to basket"}</button>}
         </div>
-        {!closed && (
-          <button onClick={() => { c.add(); setAdded(true); }} className="btn-shine mt-5 h-12 w-full rounded-full bg-[#e63312] px-8 font-bold text-white active:scale-[.98] sm:w-fit">{added ? "Added ✓" : "Add to basket"}</button>
-        )}
       </div>
     </section>
   );
@@ -244,8 +233,8 @@ function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed:
     ...(patty ? [{ key: "double", label: "Double patty", price: beef.price + patty.priceDelta, add: () => onAddWith(beef, [{ id: patty.id, name: patty.name, priceDelta: patty.priceDelta }]) }] : []),
   ];
   const offers: Offer[] = [
-    { id: "broast-title", title: "Injected Broast", line: "Spicy Saudi style, with fries and sauce dip", choices: sizes(/injected broast/i), photos: [{ src: "/site/quarter-broast.jpg", alt: "CRSP quarter spicy injected broast with fries" }] },
-    { id: "wings-title", title: "Buffalo Wings", line: "Hot buffalo sauce and chilli flakes", choices: sizes(/buffalo wings/i), photos: [{ src: "/site/hot-buffalo-wings.jpg", alt: "A box of CRSP hot buffalo wings" }] },
+    { id: "broast-title", title: "Spicy Injected Broast", line: "Spicy Saudi style, with fries and sauce dip", choices: sizes(/injected broast/i), photos: [{ src: "/site/quarter-broast.jpg", alt: "CRSP quarter spicy injected broast with fries" }] },
+    { id: "wings-title", title: "Hot Buffalo Wings", line: "Hot buffalo sauce and chilli flakes", choices: sizes(/buffalo wings/i), photos: [{ src: "/site/hot-buffalo-wings.jpg", alt: "A box of CRSP hot buffalo wings" }] },
     { id: "beef-title", title: "Beef Oklahoma", line: "Smashed beef, melted cheese and onions", choices: beefChoices, photos: [{ src: "/site/beef-oklahoma.jpg", alt: "Double patty Beef Oklahoma smash burger" }] },
     { id: "strips-title", title: "Chicken Strips", line: "Crispy outside, juicy inside", choices: sizes(/chicken strips/i), photos: [
       { src: "/site/chicken-strips-1.jpg", alt: "A crispy chicken strip broken open" }, { src: "/site/chicken-strips-2.jpg", alt: "A chicken strip with creamy sauce" }, { src: "/site/chicken-strips-3.jpg", alt: "Chicken strips with ketchup and mayo" },
@@ -253,10 +242,8 @@ function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed:
   ].filter((o) => o.choices.length);
   if (!offers.length) return null;
   return (
-    <div className="mt-14 bg-[#e63312] px-4 py-8 sm:py-12">
-      <div className="mx-auto grid max-w-5xl gap-5">
-        {offers.map((o, n) => <OfferCard key={o.id} offer={o} flip={n % 2 === 0} closed={closed} />)}
-      </div>
+    <div className="mx-auto mt-16 grid max-w-6xl gap-4 px-4">
+      {offers.map((o, n) => <OfferCard key={o.id} offer={o} flip={n % 2 === 1} closed={closed} />)}
     </div>
   );
 }
@@ -269,86 +256,93 @@ const Badge = ({ text, className = "" }: { text: string; className?: string }) =
   </span>
 );
 
-/** Photos we have, matched by dish name; the banner shows only dishes that really sell and have a picture. */
-const BANNER_PHOTOS: { match: RegExp; src: string; contain?: boolean; line: string }[] = [
-  { match: /injected broast/i, src: "/site/quarter-broast.jpg", line: "Saudi style spicy broast, juicy inside and crispy outside" },
-  { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", line: "Crispy outside, juicy inside" },
-  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", line: "Hot buffalo sauce and chilli flakes" },
-  { match: /oklahoma/i, src: "/site/beef-oklahoma.jpg", line: "Smashed beef, melted cheese and onions" },
+/** The top of the page: the brand on the left, the shop's own food photos on the right (they change by themselves). */
+const HERO = [
+  { match: /injected broast \(quarter\)/i, src: "/site/quarter-broast.jpg", name: "Quarter Injected Broast" },
+  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", name: "Hot Buffalo Wings" },
+  { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", name: "Chicken Strips" },
 ];
-type Slide = { item: PosItem; src: string; contain: boolean; line: string; badge: string | null };
 
-function bannerSlides(items: PosItem[], popular: string[]): Slide[] {
-  const slideFor = (item: PosItem): Slide | null => {
-    const deal = dealImage(item.name);
-    if (deal) return { item, src: deal, contain: true, line: item.description ?? "", badge: badgeOf(item.id, popular) };
-    const p = BANNER_PHOTOS.find((x) => x.match.test(item.name));
-    return p ? { item, src: p.src, contain: !!p.contain, line: p.line, badge: badgeOf(item.id, popular) } : null;
-  };
-  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available);
-  const deals = ranked.filter((i) => dealImage(i.name));
-  const slides = [...deals, ...ranked.filter((i) => !dealImage(i.name))].map(slideFor).filter((x): x is Slide => !!x);
-  // with little sales history, fill up from the photos so the banner is never empty
-  for (const i of items.filter((x) => x.available)) { if (slides.length >= 4) break; const sl = slideFor(i); if (sl && !slides.some((x) => x.src === sl.src)) slides.push(sl); }
-  return slides.filter((x, n) => slides.findIndex((y) => y.src === x.src) === n).slice(0, 5);
+function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const shots = HERO.map((h) => ({ ...h, item: items.find((i) => h.match.test(i.name) && i.available) }));
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => setAt((n) => (n + 1) % HERO.length), 5000);
+    return () => clearTimeout(t);
+  }, [at]);
+  const shot = shots[at];
+  return (
+    <section aria-label="CRSP" className="grid bg-[#c81e1e] text-white md:grid-cols-2">
+      <div className="order-2 flex flex-col justify-center px-5 py-9 md:order-1 md:py-16 md:pl-[max(1rem,calc((100vw-72rem)/2+1rem))] md:pr-10">
+        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-white/80">Watta Khail Chowk, Mianwali</p>
+        <h1 className={`${display.className} mt-3 text-6xl font-bold uppercase leading-[0.95] lg:text-8xl`}>Crispy.<br />Juicy.<br />Spicy.</h1>
+        <p className="mt-5 max-w-sm text-lg text-white/90">Saudi style injected broast, burgers, wraps and wings. Cooked fresh, delivered hot.</p>
+        <div className="mt-8 flex flex-wrap gap-3">
+          <a href="#menu" className="inline-flex h-12 items-center rounded-md bg-white px-8 font-bold text-[#b81f1f] hover:bg-zinc-100">Order now</a>
+          <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center rounded-md border border-white/60 px-6 font-semibold hover:bg-white/10">Call {PHONE}</a>
+        </div>
+      </div>
+      <div className="relative order-1 h-72 sm:h-96 md:order-2 md:h-full md:min-h-[580px]">
+        {shots.map((s, n) => (
+          <img key={s.src} src={s.src} alt={s.name} loading={n === 0 ? "eager" : "lazy"} className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-700 ${n === at ? "opacity-100" : "opacity-0"}`} />
+        ))}
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 bg-gradient-to-t from-black/80 to-transparent p-4 pt-14">
+          <div className="min-w-0">
+            <p className="truncate font-semibold">{shot.name}</p>
+            {shot.item && <p className={`${display.className} text-2xl font-bold`}>{formatPKR(shot.item.price)}</p>}
+            <div className="mt-2 flex gap-1.5">{shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.name}`} className={`h-1 w-8 rounded-full ${n === at ? "bg-white" : "bg-white/40"}`} />)}</div>
+          </div>
+          {!closed && shot.item && <button onClick={() => onAdd(shot.item!)} className="h-11 shrink-0 rounded-md bg-white px-5 text-sm font-bold text-zinc-900 hover:bg-zinc-100">Add to basket</button>}
+        </div>
+      </div>
+    </section>
+  );
 }
 
-/** Swipeable promotional banner; moves on by itself unless the visitor is touching it or prefers no motion. */
-function BannerSlider({ slides, closed, onAdd }: { slides: Slide[]; closed: boolean; onAdd: (item: PosItem) => void }) {
-  const track = useRef<HTMLDivElement>(null);
-  const paused = useRef(false);
-  const [at, setAt] = useState(0);
-  const go = (n: number) => { const el = track.current; if (el) el.scrollTo({ left: ((n + slides.length) % slides.length) * el.clientWidth, behavior: "smooth" }); };
-  useEffect(() => {
-    if (slides.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => {
-      const el = track.current;
-      if (!el || paused.current || document.hidden) return;
-      el.scrollTo({ left: ((Math.round(el.scrollLeft / el.clientWidth) + 1) % slides.length) * el.clientWidth, behavior: "smooth" });
-    }, 5000);
-    return () => clearInterval(t);
-  }, [slides.length]);
-  if (!slides.length) return null;
+/** The practical facts a customer wants before ordering. */
+function Facts({ closed, hours, links }: { closed: boolean; hours: string; links: SocialLinks }) {
+  const facts = [
+    { label: closed ? "Online orders" : "Open for orders", value: closed ? "Closed right now" : hours },
+    { label: "Free delivery", value: "Over Rs 1,000, within 5 km" },
+    { label: "Payment", value: "Cash on delivery" },
+  ];
   return (
-    <section aria-label="Popular right now" className="relative text-left" onPointerEnter={() => { paused.current = true; }} onPointerLeave={() => { paused.current = false; }}
-      onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { setTimeout(() => { paused.current = false; }, 4000); }}>
-      <div ref={track} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-[2rem] border-4 border-[#e63312] bg-[#fdf3dc] shadow-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {slides.map((sl, n) => (
-          <article key={sl.item.id} className="relative grid w-full shrink-0 snap-start grid-cols-1 content-start overflow-hidden bg-[#fdf3dc] text-[#2b2b2b] sm:grid-cols-[1fr_1.1fr] sm:content-stretch">
-            {/* slanted red stripes, poster style */}
-            <span aria-hidden className="pointer-events-none absolute -right-16 top-0 hidden h-full w-24 -skew-x-12 bg-[#e63312] sm:block" />
-            <span aria-hidden className="pointer-events-none absolute -right-2 top-0 hidden h-full w-3 -skew-x-12 translate-x-[-72px] bg-[#e63312]/60 sm:block" />
-            <div className="relative order-2 flex flex-col justify-start gap-1.5 p-5 pb-11 sm:order-1 sm:justify-center sm:py-9 sm:pl-16 sm:pr-4">
-              <p className="flex items-center gap-2 text-sm font-bold text-[#e63312]">{sl.badge ? <Badge text={sl.badge} /> : null}<span>The best option of the day</span></p>
-              <h2 className={`${display.className} text-4xl font-bold uppercase leading-[1.02] sm:text-6xl`}>{sl.item.name.replace(/\s*\(.*\)$/, "")}</h2>
-              {sl.line && <p className="line-clamp-2 text-sm font-semibold text-zinc-600 sm:text-base">{sl.line}</p>}
-              <div className="flex items-end gap-2 text-[#e63312]">
-                <span className="pb-1.5 text-xs font-bold leading-tight text-zinc-600">only<br /><span className="text-lg text-[#2b2b2b]">Rs</span></span>
-                <span className={`${display.className} text-6xl font-bold leading-none tabular-nums sm:text-7xl`}>{Math.round(sl.item.price / 100).toLocaleString("en-PK")}</span>
+    <div className="bg-zinc-900 text-white">
+      <dl className="mx-auto grid max-w-6xl grid-cols-2 gap-x-4 gap-y-4 px-4 py-5 md:grid-cols-4">
+        {facts.map((f) => <div key={f.label}><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">{f.label}</dt><dd className="mt-1 text-sm font-semibold">{f.value}</dd></div>)}
+        <div><dt className="text-xs font-semibold uppercase tracking-wider text-zinc-400">WhatsApp</dt><dd className="mt-1 text-sm font-semibold"><a className="underline-offset-4 hover:underline" href={`https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer">{PHONE}</a>
+          {SOCIALS.some((n) => links[n.key]) && <span className="mt-1 flex flex-wrap gap-x-3 text-zinc-300">{SOCIALS.filter((n) => links[n.key]).map((n) => <a key={n.key} className="underline-offset-4 hover:underline" href={links[n.key]} target="_blank" rel="noreferrer">{n.name}</a>)}</span>}</dd></div>
+      </dl>
+    </div>
+  );
+}
+
+/** What sells most (from real sales): the two top deals and the top dishes that have a photo. */
+function PopularRow({ items, popular, closed, onAdd }: { items: PosItem[]; popular: string[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const photoOf = (i: PosItem) => dealImage(i.name) ?? HERO.find((h) => h.match.test(i.name))?.src ?? (/oklahoma/i.test(i.name) ? "/site/beef-oklahoma.jpg" : null);
+  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available && !!photoOf(i));
+  const list = [...ranked.filter((i) => dealImage(i.name)), ...ranked.filter((i) => !dealImage(i.name))];
+  for (const i of items) { if (list.length >= 4) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
+  if (!list.length) return null;
+  return (
+    <section aria-label="Popular right now" className="mx-auto max-w-6xl px-4 pt-10">
+      <h2 className="text-2xl font-black">Popular right now</h2>
+      <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {list.slice(0, 4).map((i) => (
+          <article key={i.id} className="flex flex-col overflow-hidden rounded-xl border border-zinc-200 bg-white">
+            <img src={photoOf(i)!} alt={i.name} loading="lazy" className={`aspect-[4/3] w-full ${dealImage(i.name) ? "object-contain" : "object-cover"}`} />
+            <div className="flex flex-1 flex-col border-t border-zinc-100 p-3">
+              <h3 className="font-bold leading-snug">{i.name}</h3>
+              {i.description && <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{i.description}</p>}
+              <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3">
+                <p className="font-black">{formatPKR(i.price)}</p>
+                {!closed && <button onClick={() => onAdd(i)} aria-label={`Add ${i.name} to basket`} className="h-9 rounded-md bg-[#d62828] px-4 text-sm font-semibold text-white hover:bg-[#b81f1f]">Add</button>}
               </div>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-                {!closed && <button onClick={() => onAdd(sl.item)} className="btn-shine h-12 rounded-full bg-[#e63312] px-7 font-bold text-white active:scale-[.98]">Order now</button>}
-                <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="text-sm font-bold">Call us: {PHONE}</a>
-              </div>
-            </div>
-            <div className="relative order-1 flex h-56 items-center justify-center p-3 sm:order-2 sm:h-[400px] sm:p-6">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sl.src} alt={sl.item.name} loading={n === 0 ? "eager" : "lazy"} className={sl.contain
-                ? "h-full w-full rounded-3xl border-4 border-white bg-white object-contain shadow-xl"
-                : "aspect-square h-full rounded-full border-[6px] border-white object-cover shadow-xl"} />
             </div>
           </article>
         ))}
       </div>
-      {slides.length > 1 && (
-        <>
-          <button onClick={() => go(at - 1)} aria-label="Previous" className="absolute left-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-1/2 sm:flex"><ChevronLeft size={20} /></button>
-          <button onClick={() => go(at + 1)} aria-label="Next" className="absolute right-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-1/2 sm:flex"><ChevronRight size={20} /></button>
-          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
-            {slides.map((sl, n) => <button key={sl.item.id} onClick={() => go(n)} aria-label={`Show ${sl.item.name}`} className={`h-2 rounded-full transition-all ${n === at ? "w-6 bg-[#d62828]" : "w-2 bg-zinc-400/70"}`} />)}
-          </div>
-        </>
-      )}
     </section>
   );
 }
@@ -384,14 +378,6 @@ function ClosedNotice({ message }: { message: string }) {
   );
 }
 
-function OpenNotice({ hours }: { hours: string }) {
-  return (
-    <div role="status" className="mx-auto mt-5 flex max-w-xl items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm text-emerald-900">
-      <Clock size={22} className="mt-0.5 shrink-0" />
-      <p><b>Our website is open and we are taking orders.</b><span className="mt-1 block">Order timing: <b>{hours}</b></span></p>
-    </div>
-  );
-}
 
 /** "Offer ends in 5 days 4 h 12 m 30 s", ticking every second. */
 function Countdown() {
