@@ -14,7 +14,7 @@ import type { Permission } from "@/lib/domain/permissions";
 import { businessDate } from "@/lib/domain/dates";
 import { computeTotals, groupError, type CartLine } from "@/lib/domain/pricing";
 import { createOrderSchema } from "@/lib/validation/order";
-import { loadTaxRules, categoryNamesOf, websiteOrderStatus } from "@/lib/queries/menu";
+import { loadTaxRules, categoryNamesOf, websiteOrderStatus, deliveryConfig } from "@/lib/queries/menu";
 import { loadReceipt, type ReceiptData } from "@/lib/queries/receipt";
 import { getOpenShift } from "@/lib/queries/shift";
 import { publish } from "@/lib/realtime/bus";
@@ -24,6 +24,7 @@ import { fiscalizeNow } from "@/lib/tax/fiscalize";
 import { sadqaFor } from "@/lib/domain/sadqa";
 import { getProvider, manualProvider } from "@/lib/adapters/payments";
 import { maxRedeemablePoints, pointsEarned, redeemValue } from "@/lib/domain/loyalty";
+import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
 
 /** CR + 4 digits (CR0001–CR0999 first, so numbers stay small and start with 0; widens only if a day runs out). */
 function randomOrderNo(used: Set<string>): string {
@@ -54,7 +55,7 @@ export async function createOrder(raw: unknown): Promise<Ok | Err> {
 }
 class OrderError extends Error {}
 
-type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string };
+type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string; deliveryExtra?: number };
 
 async function createOrderInner(raw: unknown, ctx?: { session: Session; website: WebsiteMeta }): Promise<Ok> {
   const session = ctx?.session ?? (await requirePermission("order.create"));
@@ -210,7 +211,7 @@ async function createOrderInner(raw: unknown, ctx?: { session: Session; website:
     redeemedPoints = Math.min(input.redeemPoints, allowed);
     loyaltyDiscount = redeemValue(redeemedPoints, base.subtotal - base.discountTotal, loyalty);
   }
-  const totals = computeTotals({ lines: pricedLines, discount, orderType: input.type, paymentMethod: dominant, taxRules, serviceChargeBps, deliveryCharge: off ? 0 : deliveryChargeFor(input.type, subtotal, input.deliveryCharge), loyaltyDiscount });
+  const totals = computeTotals({ lines: pricedLines, discount, orderType: input.type, paymentMethod: dominant, taxRules, serviceChargeBps, deliveryCharge: off ? 0 : deliveryChargeFor(input.type, subtotal, input.deliveryCharge) + (ctx?.website?.deliveryExtra ?? 0), loyaltyDiscount });
 
   const paid = input.payments.reduce((a, p) => a + p.amount, 0);
   if (!cod && paid < totals.total) throw new OrderError("Payments do not cover the total");
@@ -372,6 +373,11 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     if (!b) return { ok: false, error: "Ordering is closed right now. Please call us." };
     const phone = v.phone.replace(/[^\d+]/g, "");
     if (phone.length < 7 || phone.length > 15) return { ok: false, error: "Phone number looks wrong" };
+    // Delivery area: needs the customer's shared location; the distance decides the extra charge (computed here, never trusted from the page).
+    if (v.lat == null || v.lng == null) return { ok: false, error: "Please share your location (tap “Use my current location”) so we can check that we deliver to you." };
+    const cfg = await deliveryConfig();
+    const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.extraPerKm);
+    if (quote.zone === "outside") return { ok: false, error: `Sorry, you are about ${quote.km} km away. We deliver up to ${MAX_RADIUS_KM} km from the shop.` };
     const open = await db.select({ id: s.websiteOrders.orderId }).from(s.websiteOrders).where(and(eq(s.websiteOrders.branchId, b.id), eq(s.websiteOrders.phone, phone), eq(s.websiteOrders.state, "new")));
     if (open.length >= 3) return { ok: false, error: "You already have orders waiting for confirmation. Please wait for our call." };
     const [owner] = await db.select({ id: s.staff.id }).from(s.staff).innerJoin(s.roles, eq(s.roles.id, s.staff.roleId)).where(eq(s.roles.key, "owner")).limit(1);
@@ -385,7 +391,7 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     return await createOrderInner({
       clientId: v.clientId, type: "delivery", customerPhone: phone, customerName: v.name, deliveryAddress: v.address,
       lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
-    }, { session, website: { whatsapp: v.whatsapp?.replace(/[^\d+]/g, "") || phone, lat: v.lat, lng: v.lng, locationText: loc, note: v.note } });
+    }, { session, website: { whatsapp: v.whatsapp?.replace(/[^\d+]/g, "") || phone, lat: v.lat, lng: v.lng, locationText: loc, note: [`${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra } });
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Please check your details" };
     if (e instanceof OrderError || e instanceof PermissionError) return { ok: false, error: e.message };

@@ -9,6 +9,7 @@ import { deliveryChargeFor } from "@/lib/domain/delivery";
 import { markNoDiscount } from "@/lib/domain/discount-scope";
 import { openingOfferBps, OPENING_OFFER } from "@/lib/domain/opening-offer";
 import { placeWebsiteOrder } from "@/lib/actions/orders";
+import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
 import type { PublicMenu, PosItem } from "@/lib/queries/menu";
 
 const PHONE = SHOP_PHONE;
@@ -19,7 +20,7 @@ type Line = { key: string; itemId: string; name: string; price: number; qty: num
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
 const imageOf = (i: PosItem) => dealImage(i.name); // only the deal photos from the menu card; regular items show no picture
-export function SiteHome({ menu, orders }: { menu: PublicMenu; orders: { open: boolean; message: string } }) {
+export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
@@ -153,7 +154,7 @@ export function SiteHome({ menu, orders }: { menu: PublicMenu; orders: { open: b
           </aside>
         </div>
       )}
-      {checkout && <Checkout lines={lines} total={totals.total} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
+      {checkout && <Checkout lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
       {done && (
         <Overlay onClose={() => setDone(null)}>
           <div className="p-8 text-center">
@@ -287,7 +288,7 @@ function PickModal({ item, onClose, onAdd }: { item: PosItem; onClose: () => voi
   );
 }
 
-function Checkout({ lines, total, onClose, onDone }: { lines: Line[]; total: number; onClose: () => void; onDone: (o: { orderNo: string; total: number }) => void }) {
+function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number }) => void }) {
   const [f, setF] = useState({ name: "", phone: "", whatsapp: "", address: "", note: "", company: "" });
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [locMsg, setLocMsg] = useState("");
@@ -296,20 +297,30 @@ function Checkout({ lines, total, onClose, onDone }: { lines: Line[]; total: num
   const [clientId] = useState(() => crypto.randomUUID());
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
 
+  // The customer's location is asked for as soon as this window opens: the full address is filled in and the distance decides the delivery charge.
+  const quote = loc ? quoteDelivery(distanceKm(shop, loc), shop.extraPerKm) : null;
+  const grandTotal = total + (quote?.extra ?? 0);
+  const outside = quote?.zone === "outside";
+
   const locate = () => {
-    if (!navigator.geolocation) return setLocMsg("Your browser cannot share location. Please type your address.");
+    if (!navigator.geolocation) return setLocMsg("Your browser cannot share location. Please try another browser or call us.");
     setLocMsg("Finding your location…");
     navigator.geolocation.getCurrentPosition(async (p) => {
       const { latitude: lat, longitude: lng } = p.coords;
       setLoc({ lat, lng });
-      setLocMsg("Location saved ✓ — please check the address below");
-      try { // turn the coordinates into a readable address (OpenStreetMap), only when the customer asked for their location
-        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`);
-        const j = (await r.json()) as { display_name?: string };
-        if (j.display_name) setF((x) => ({ ...x, address: x.address || j.display_name! }));
-      } catch { /* the typed address is enough */ }
-    }, () => setLocMsg("Could not get your location. Please type your address."), { enableHighAccuracy: true, timeout: 15000 });
+      setLocMsg("Location found ✓ Please check the address below and add your house number or landmark.");
+      try { // coordinates → a readable address with as much detail as the map knows (OpenStreetMap), only because the customer shared their location
+        const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&lat=${lat}&lon=${lng}`);
+        const j = (await r.json()) as { display_name?: string; name?: string; address?: Record<string, string> };
+        const a = j.address ?? {};
+        const parts = [a.house_number, j.name && j.name !== a.road ? j.name : "", a.road, a.neighbourhood || a.quarter, a.suburb || a.residential, a.village || a.town || a.city, a.county || a.state_district]
+          .filter((x, i, all) => x && all.indexOf(x) === i);
+        const text = parts.length >= 2 ? parts.join(", ") : j.display_name;
+        if (text) setF((x) => ({ ...x, address: x.address.trim() ? x.address : text }));
+      } catch { /* the customer can type the address */ }
+    }, (e) => setLocMsg(e.code === 1 ? "Location is blocked. Please allow location for this site in your browser, then tap “Use my current location”." : "Could not get your location. Please tap “Use my current location” again."), { enableHighAccuracy: true, timeout: 20000, maximumAge: 60000 });
   };
+  useEffect(() => { locate(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -338,12 +349,19 @@ function Checkout({ lines, total, onClose, onDone }: { lines: Line[]; total: num
           <input className={input} placeholder="Phone number (03xx xxxxxxx)" inputMode="tel" value={f.phone} onChange={(e) => set("phone", e.target.value)} required maxLength={20} autoComplete="tel" />
           <input className={input} placeholder="WhatsApp number (if different)" inputMode="tel" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} maxLength={20} />
           <button type="button" onClick={locate} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#d62828] font-bold text-[#d62828]"><LocateFixed size={18} />Use my current location</button>
-          {locMsg && <p className="flex items-center gap-1.5 text-sm text-zinc-600"><MapPin size={14} />{locMsg}</p>}
+          {locMsg && <p className="flex items-start gap-1.5 text-sm text-zinc-600"><MapPin size={14} className="mt-0.5 shrink-0" />{locMsg}</p>}
+          {quote && (
+            <div className={`rounded-xl p-3 text-sm font-semibold ${outside ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
+              {outside ? `You are about ${quote.km} km from our shop. Sorry, we deliver up to ${MAX_RADIUS_KM} km.`
+                : <>About {quote.km} km from our shop{quote.zone === "extra" ? ` · extra delivery for ${quote.extraKm} km: ${formatPKR(quote.extra)}` : " · within our free delivery area"}.
+                  {" "}Delivery: {deliveryCharge + quote.extra === 0 ? "FREE" : formatPKR(deliveryCharge + quote.extra)}{deliveryCharge === 0 && quote.extra === 0 ? " (order over Rs 1000)" : ""}</>}
+            </div>
+          )}
           <textarea className={`${input} h-24 py-2`} placeholder="Full delivery address (street, house no., landmark)" value={f.address} onChange={(e) => set("address", e.target.value)} required maxLength={300} />
           <input className={input} placeholder="Note for the kitchen (optional)" value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={200} />
           <input tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.company} onChange={(e) => set("company", e.target.value)} />
           {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{err}</p>}
-          <button disabled={busy} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : `Place order · ${formatPKR(total)} cash on delivery`}</button>
+          <button disabled={busy || outside || !loc} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
           <p className="text-center text-xs text-zinc-500">The final amount is confirmed by our kitchen.</p>
         </div>
       </form>

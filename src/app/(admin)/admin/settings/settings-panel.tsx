@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createTerminal, saveTaxRule, setPaymentMethodEnabled, setPaymentMethodProvider } from "@/lib/actions/settings";
-import { saveBusiness, saveReceiptText, setWebsiteOrdering } from "@/lib/actions/settings";
+import { saveBusiness, saveReceiptText, setDeliveryArea, setWebsiteOrdering } from "@/lib/actions/settings";
 import { saveLoyaltyRules } from "@/lib/actions/customers-admin";
 import { removeScheduledReport, saveScheduledReport, sendSummaryNow } from "@/lib/actions/notify";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ type Rep = { id: string; channel: string; recipient: string; sendAt: string; las
 type Biz = { name: string; ntn: string; strn: string; serviceChargePercent: number; lockMinutes: number };
 type Rcpt = { header: string; footer: string; footerUr: string };
 
-export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website }: { can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string } | null }) {
+export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website, delivery }: { delivery: { lat: number; lng: number; extraPerKm: number; confirmed: boolean } | null; can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string } | null }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [msg, setMsg] = useState("");
@@ -28,6 +28,7 @@ export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports
       <h1 className="text-3xl font-bold">Settings</h1>
       {msg && <p className="rounded-xl bg-accent/20 p-3">{msg}</p>}
       {website && <WebsiteSection value={website} onSave={(v) => run(() => setWebsiteOrdering(v))} />}
+      {delivery && <DeliverySection value={delivery} onSave={(v) => run(() => setDeliveryArea(v))} />}
       {business && <BusinessSection value={business} onSave={(v) => run(() => saveBusiness(v), "Business details saved")} />}
       {receipt && <ReceiptSection value={receipt} onSave={(v) => run(() => saveReceiptText(v), "Receipt text saved")} />}
 
@@ -167,6 +168,30 @@ function WebsiteSection({ value, onSave }: { value: { open: boolean; message: st
         <Button variant={value.open ? "danger" : "success"} onClick={() => onSave({ open: !value.open, message })}>{value.open ? "Stop taking website orders" : "Start taking website orders"}</Button>
         {!value.open && <Button variant="secondary" onClick={() => onSave({ open: false, message })}>Save message</Button>}
       </div>
+    </section>
+  );
+}
+
+function DeliverySection({ value, onSave }: { value: { lat: number; lng: number; extraPerKm: number; confirmed: boolean }; onSave: (v: { lat: number; lng: number; extraPerKmRupees: number }) => void }) {
+  const [lat, setLat] = useState(String(value.lat)), [lng, setLng] = useState(String(value.lng)), [perKm, setPerKm] = useState(String(value.extraPerKm / 100));
+  const [msg, setMsg] = useState("");
+  const here = () => navigator.geolocation?.getCurrentPosition((p) => { setLat(p.coords.latitude.toFixed(6)); setLng(p.coords.longitude.toFixed(6)); setMsg("Location taken from this device. Press Save."); }, () => setMsg("Could not read this device's location (allow location for this site)."), { enableHighAccuracy: true, timeout: 20000 });
+  return (
+    <section className={`rounded-2xl border-2 p-4 ${value.confirmed ? "border-border" : "border-warn/60"}`}>
+      <h2 className="text-lg font-semibold">Website delivery area</h2>
+      <p className="mt-1 text-sm text-muted">Up to 5 km from the shop: no distance charge (Rs 100 under Rs 1000, free from Rs 1000). 5 to 10 km: extra charge for every started km beyond 5. Over 10 km: not delivered.</p>
+      {!value.confirmed && <p className="mt-2 rounded-xl bg-warn/15 p-2 text-sm font-semibold text-warn">The shop location is not set yet (the centre of Mianwali is used). Stand in the shop and press “Use this device’s location”, then Save.</p>}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <div><label className="text-sm font-medium">Shop latitude</label><Input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} /></div>
+        <div><label className="text-sm font-medium">Shop longitude</label><Input inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} /></div>
+      </div>
+      <label className="mt-3 block text-sm font-medium">Extra charge per km beyond 5 km (Rs)</label>
+      <Input className="w-40" inputMode="decimal" value={perKm} onChange={(e) => setPerKm(e.target.value)} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="secondary" onClick={here}>Use this device’s location</Button>
+        <Button onClick={() => onSave({ lat: Number(lat), lng: Number(lng), extraPerKmRupees: Number(perKm) })}>Save</Button>
+      </div>
+      {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
     </section>
   );
 }

@@ -6,6 +6,7 @@ import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { Nutrition } from "@/lib/domain/nutrition";
 import { loadNutritionMaps } from "./nutrition";
+import { DEFAULT_EXTRA_PER_KM, DEFAULT_SHOP, type DeliveryConfig } from "@/lib/domain/delivery-zone";
 
 export type PosModifier = { id: string; name: string; priceDelta: number; isDefault: boolean; nutrition: Nutrition | null };
 export type PosGroup = { id: string; name: string; min: number; max: number; modifiers: PosModifier[] };
@@ -125,6 +126,15 @@ export async function categoryNamesOf(itemIds: string[]): Promise<(itemId: strin
   const rows = await db.select({ id: s.menuItems.id, cat: s.categories.name }).from(s.menuItems).innerJoin(s.categories, eq(s.categories.id, s.menuItems.categoryId)).where(inArray(s.menuItems.id, itemIds));
   const map = new Map(rows.map((r) => [r.id, r.cat]));
   return (id) => map.get(id);
+}
+
+/** Where the shop is and what each extra km costs (Admin → Settings). `confirmed` is false until the owner has set the shop's real location. */
+export async function deliveryConfig(): Promise<DeliveryConfig> {
+  const db = await getDb();
+  const [b] = await db.select().from(s.business).limit(1);
+  const st = (b?.settings ?? {}) as { shopLat?: number; shopLng?: number; deliveryExtraPerKm?: number };
+  const ok = typeof st.shopLat === "number" && typeof st.shopLng === "number";
+  return { lat: ok ? st.shopLat! : DEFAULT_SHOP.lat, lng: ok ? st.shopLng! : DEFAULT_SHOP.lng, extraPerKm: typeof st.deliveryExtraPerKm === "number" ? st.deliveryExtraPerKm : DEFAULT_EXTRA_PER_KM, confirmed: ok };
 }
 
 export const DEFAULT_CLOSED_MESSAGE = "We are not taking website orders right now. You are welcome to visit us at the shop for takeaway, or call us.";

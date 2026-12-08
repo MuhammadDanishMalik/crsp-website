@@ -1,4 +1,4 @@
-import { loadPublicMenu, websiteOrderStatus } from "@/lib/queries/menu";
+import { deliveryConfig, loadPublicMenu, websiteOrderStatus } from "@/lib/queries/menu";
 import { SiteHome } from "@/components/site/site-home";
 import { redirect } from "next/navigation";
 import { getSession, getTerminalClaims } from "@/lib/auth/session";
@@ -22,7 +22,7 @@ export default async function HomePage(props: {
   }
 
   // Load public menu from database
-  const [menu, status] = await Promise.all([loadPublicMenu(), websiteOrderStatus()]);
+  const [menu, status, delivery] = await Promise.all([loadPublicMenu(), websiteOrderStatus(), deliveryConfig()]);
 
-  return <SiteHome menu={menu} orders={status} />;
+  return <SiteHome menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, extraPerKm: delivery.extraPerKm }} />;
 }

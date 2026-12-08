@@ -142,6 +142,18 @@ export async function setWebsiteOrdering(raw: unknown): Promise<R> {
   });
 }
 
+export async function setDeliveryArea(raw: unknown): Promise<R> {
+  return guard(async () => {
+    const session = await requirePermission("settings.delivery_zones");
+    const v = z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), extraPerKmRupees: z.number().min(0).max(500) }).parse(raw);
+    await mergeBusinessSettings({ shopLat: v.lat, shopLng: v.lng, deliveryExtraPerKm: Math.round(v.extraPerKmRupees * 100) });
+    await audit(session, { action: "settings.delivery_area", entity: "business", after: v });
+    revalidatePath("/admin/settings");
+    revalidatePath("/");
+    return { ok: true, message: "Shop location and delivery charge saved" };
+  });
+}
+
 export async function saveReceiptText(raw: unknown): Promise<R> {
   return guard(async () => {
     const session = await requirePermission("settings.receipt");
