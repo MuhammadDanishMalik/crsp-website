@@ -124,7 +124,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
         ))}
       </section>
 
-      <StripsPromo items={menu.items.filter((i) => /chicken strips/i.test(i.name) && i.available)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <Promos items={menu.items} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       <footer className="mt-16 border-t border-zinc-200 bg-zinc-50 py-8 text-center text-sm text-zinc-500">
         <p className="font-semibold text-zinc-700">CRSP · Watta Khail Chowk, Mianwali</p>
@@ -180,22 +180,17 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
 }
 
 /** Shown at the top while the kitchen is flooded with opening-week orders. */
-/** Promotion under the menu: the shop's Chicken Strips, with one tap to put them in the basket. */
-function StripsPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+/** A promotion under the menu: photos on one side, the sizes with "Add to basket" on the other. */
+function Promo({ id, eyebrow, title, text, items, closed, onAdd, children }: { id: string; eyebrow: string; title: string; text: string; items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void; children: React.ReactNode }) {
   if (!items.length) return null;
   return (
-    <section aria-labelledby="promo-title" className="mx-auto mt-14 max-w-6xl px-4">
+    <section aria-labelledby={id} className="mx-auto mt-14 max-w-6xl px-4">
       <div className="grid overflow-hidden rounded-3xl bg-zinc-950 text-white lg:grid-cols-[1.1fr_1fr]">
-        <div className="grid grid-cols-2 gap-1">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/site/chicken-strips-2.jpg" alt="A crispy chicken strip with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
-        </div>
+        {children}
         <div className="flex flex-col justify-center p-6 sm:p-9">
-          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Try our</p>
-          <h2 id="promo-title" className="mt-2 text-3xl font-black sm:text-4xl">Chicken Strips</h2>
-          <p className="mt-3 text-zinc-300">Whole chicken breast strips, crispy outside and juicy inside.</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">{eyebrow}</p>
+          <h2 id={id} className="mt-2 text-3xl font-black sm:text-4xl">{title}</h2>
+          <p className="mt-3 text-zinc-300">{text}</p>
           <ul className="mt-5 space-y-2">
             {items.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
@@ -209,6 +204,28 @@ function StripsPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boole
     </section>
   );
 }
+
+/* eslint-disable @next/next/no-img-element */
+function Promos({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const available = (re: RegExp) => items.filter((i) => re.test(i.name) && i.available);
+  return (
+    <>
+      <Promo id="broast-title" eyebrow="Our speciality" title="Spicy Injected Broast" text="Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside." items={available(/injected broast/i)} closed={closed} onAdd={onAdd}>
+        <div className="flex items-center justify-center bg-white p-4">
+          <img src="/site/injected-broast.jpg" alt="A piece of crispy injected broast" width={736} height={736} loading="lazy" className="max-h-[440px] w-full object-contain" />
+        </div>
+      </Promo>
+      <Promo id="strips-title" eyebrow="Try our" title="Chicken Strips" text="Chicken strips, crispy outside and juicy inside." items={available(/chicken strips/i)} closed={closed} onAdd={onAdd}>
+        <div className="grid grid-cols-2 gap-1 bg-white">
+          <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-64 w-full object-cover" />
+          <img src="/site/chicken-strips-2.jpg" alt="A crispy chicken strip with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-64 w-full object-cover" />
+          <img src="/site/chicken-strips-3.jpg" alt="Three crispy chicken strips with ketchup and mayo" width={512} height={512} loading="lazy" className="col-span-2 h-64 w-full bg-[#f2f2f2] object-contain" />
+        </div>
+      </Promo>
+    </>
+  );
+}
+/* eslint-enable @next/next/no-img-element */
 
 const SOCIAL_ICON: Record<SocialKey, React.ReactNode> = {
   instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="0.6" fill="currentColor" /></>,
