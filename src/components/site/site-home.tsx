@@ -2,7 +2,7 @@
 import { Poppins } from "next/font/google";
 import { CategoryIcon } from "@/components/pos/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Phone, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
 import { Logo } from "@/components/brand/logo";
 import { formatPKR } from "@/lib/domain/money";
@@ -65,15 +65,35 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 
   return (
     <div className="min-h-screen bg-white text-zinc-900 antialiased">
-      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur">
+      {/* Thin info strip: scrolls away, so the sticky bar below stays 64 px (the menu tabs stick under it). */}
+      <div className="bg-zinc-900 text-[13px] text-zinc-200">
+        <div className="mx-auto flex h-9 max-w-6xl items-center justify-center gap-3 px-4 sm:justify-between">
+          <p className="flex items-center gap-2 font-semibold">
+            <span className={`h-2 w-2 rounded-full ${closed ? "bg-zinc-500" : "bg-emerald-400"}`} aria-hidden />
+            {closed ? "Not taking online orders right now" : "Taking orders now"}<span className="hidden text-zinc-400 sm:inline">· Open {orders.hours}</span>
+          </p>
+          <p className="hidden items-center gap-4 sm:flex">
+            <span className="text-[#ffc72c]">Order ahead, skip the wait</span>
+            <a href={mapsLink(delivery)} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-white"><MapPin size={14} />Watta Khail Chowk, Mianwali</a>
+          </p>
+        </div>
+      </div>
+      <header className="sticky top-0 z-30 border-b border-zinc-200 bg-white shadow-[0_6px_20px_-18px_rgba(0,0,0,.6)]">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
-          <Logo height={36} priority />
+          <a href="#" aria-label="CRSP home" className="shrink-0 transition-transform hover:-rotate-3"><Logo height={38} priority /></a>
+          <nav aria-label="Sections" className={`${display.className} hidden items-center gap-1 text-[15px] font-bold text-zinc-700 lg:flex`}>
+            {[["#menu", "Menu"], ["#deals", "Deals"], ["#skip-the-wait", "Pickup"], ["#visit", "Find us"]].map(([href, label]) => (
+              <a key={href} href={href} className="rounded-full px-4 py-2 hover:bg-[#fff1ec] hover:text-[#d62828]">{label}</a>
+            ))}
+          </nav>
           <div className="flex items-center gap-2">
-            <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="hidden rounded-full px-3 py-2 text-sm font-semibold text-zinc-600 hover:bg-zinc-100 sm:block">Call {PHONE}</a>
-            <a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine hidden h-11 items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-4 text-sm font-bold text-amber-800 sm:flex"><Star size={16} fill="currentColor" />Rate us</a>
-            {!closed && <button onClick={() => setCartOpen(true)} className="btn-shine relative flex h-11 items-center gap-2 rounded-full bg-[#d62828] px-4 text-sm font-bold text-white shadow-sm active:scale-95">
-              <ShoppingBag size={18} /> My basket
-              {count > 0 && <span className="rounded-full bg-white px-2 text-xs font-black text-[#d62828]">{count}</span>}
+            <a href={`tel:${PHONE.replace(/\s/g, "")}`} aria-label={`Call ${PHONE}`} className="flex h-11 items-center gap-2 rounded-full px-3 text-sm font-bold text-zinc-800 hover:bg-zinc-100">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#fff1ec] text-[#d62828]"><Phone size={16} /></span><span className="hidden md:inline">{PHONE}</span>
+            </a>
+            <a href={RATE_URL} target="_blank" rel="noreferrer" aria-label="Rate us on Google" className="hidden h-11 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-zinc-800 hover:bg-zinc-100 sm:flex"><Star size={18} className="text-amber-500" fill="currentColor" />Rate us</a>
+            {!closed && <button onClick={() => setCartOpen(true)} className="relative flex h-11 items-center gap-2 rounded-full bg-[#d62828] pl-4 pr-5 text-sm font-bold text-white hover:bg-[#b81f1f] active:scale-95">
+              <ShoppingBag size={18} /><span className="hidden sm:inline">Basket</span>
+              {count > 0 && <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full bg-[#ffc72c] px-1.5 text-xs font-black text-zinc-900 ring-2 ring-white">{count}</span>}
             </button>}
           </div>
         </div>
@@ -103,7 +123,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
       <OfferGrid onPickup={() => { setMode("pickup"); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} items={menu.items} popular={popular} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       {deals.length > 0 && (
-        <section className="mx-auto max-w-6xl px-4 pt-10">
+        <section id="deals" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-10">
           <h2 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Deals</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {deals.map((d) => <ItemCard key={d.id} badge={badgeOf(d.id, popular)} closed={closed} item={d} qty={qtyOf(d)} onChange={(n) => change(`${d.id}|`, n)} onAdd={() => (d.groups.length ? setPick(d) : add(d, []))} />)}
@@ -112,7 +132,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
       )}
 
       <section id="menu" className="mx-auto max-w-6xl px-4 pt-10">
-        <div className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-zinc-100 bg-white/95 px-4 py-3 backdrop-blur">
+        <div className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-zinc-100 bg-white px-4 py-3">
           {[{ id: "all", name: "All" }, ...visibleCats].map((c) => (
             <button key={c.id} onClick={() => setCat(c.id)} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${cat === c.id ? "border-[#d62828] bg-[#d62828] text-white" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}>{c.name}</button>
           ))}
@@ -129,8 +149,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 
       <Promos items={menu.items} onAddWith={(i, mods) => { add(i, mods); setCartOpen(true); }} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
-      <WhatsAppBand hours={orders.hours} />
-      <SiteFooter links={orders.social} />
+      <SiteFooter links={orders.social} hours={orders.hours} shop={delivery} closed={closed} onPickup={() => { setMode("pickup"); setCat("all"); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} />
 
       {pick && <PickModal item={pick} onClose={() => setPick(null)} onAdd={(mods, qty) => { add(pick, mods, qty); setPick(null); setCartOpen(true); }} />}
       {cartOpen && (
@@ -400,51 +419,82 @@ function OfferGrid({ items, popular, hours, closed, onAdd, onPickup }: { items: 
   );
 }
 
-/** Yellow band: order on WhatsApp. */
-function WhatsAppBand({ hours }: { hours: string }) {
-  return (
-    <section aria-label="Order on WhatsApp" className="mt-16 bg-[#ffc72c]">
-      <div className="mx-auto grid max-w-6xl items-center gap-6 px-4 py-10 md:grid-cols-[auto_1fr]">
-        <div className="flex justify-center md:-my-16">
-          <img src="/site/quarter-broast.jpg" alt="" className="h-40 w-40 rounded-full object-cover shadow-2xl ring-8 ring-white md:h-52 md:w-52" />
-          <img src="/site/hot-buffalo-wings.jpg" alt="" className="-ml-10 mt-10 h-32 w-32 rounded-full object-cover shadow-2xl ring-8 ring-white md:h-40 md:w-40" />
-        </div>
-        <div className="text-center md:text-left">
-          <h2 className={`${display.className} text-3xl font-extrabold leading-tight text-zinc-900 md:text-4xl`}>Hungry? Order on WhatsApp<br className="hidden md:block" /> in one message.</h2>
-          <p className="mt-2 font-semibold text-zinc-800">Open {hours}</p>
-          <div className="mt-5 flex flex-wrap justify-center gap-3 md:justify-start">
-            <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-zinc-900 px-6 font-bold text-white"><WhatsAppIcon size={20} />WhatsApp {PHONE}</a>
-            <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center rounded-full border-2 border-zinc-900 px-6 font-bold text-zinc-900">Call us</a>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
+const mapsLink = (shop: { lat: number; lng: number }) => `https://www.google.com/maps?q=${shop.lat},${shop.lng}`;
 
-/** Red contact bar and dark footer. */
-function SiteFooter({ links }: { links: SocialLinks }) {
+/** Footer: a playful order card on top, then visit / order / contact columns and a thin bottom line. */
+function SiteFooter({ links, hours, shop, closed, onPickup }: { links: SocialLinks; hours: string; shop: { lat: number; lng: number }; closed: boolean; onPickup: () => void }) {
+  const head = "text-xs font-bold uppercase tracking-[.18em] text-[#ffc72c]";
+  const link = "block py-1 text-zinc-300 hover:text-white";
+  const round = "flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-[#d62828]";
   return (
-    <footer>
-      <div className="bg-[#e0261c] text-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-5">
-          <span className="rounded-xl bg-white px-3 py-1.5"><Logo height={30} /></span>
-          <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="font-bold">Call {PHONE}</a>
-          <div className="flex flex-wrap gap-2">
-            <a href={waLink()} target="_blank" rel="noreferrer" aria-label="WhatsApp" className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/80 hover:bg-white hover:text-[#e0261c]"><WhatsAppIcon size={18} /></a>
-            {SOCIALS.filter((n) => links[n.key]).map((n) => (
-              <a key={n.key} href={links[n.key]} target="_blank" rel="noreferrer" aria-label={n.name} className="flex h-10 w-10 items-center justify-center rounded-full border-2 border-white/80 hover:bg-white hover:text-[#e0261c]">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{SOCIAL_ICON[n.key]}</svg>
-              </a>
-            ))}
+    <footer className="mt-20">
+      {/* Order card that sits half over the dark footer */}
+      <div className="relative z-10 mx-auto max-w-6xl px-4">
+        <div className="relative overflow-hidden rounded-[28px] bg-[#ffc72c] px-6 py-8 md:px-10 md:py-10">
+          <span aria-hidden className="absolute -right-10 -top-16 h-56 w-56 rounded-full bg-white/25" />
+          <span aria-hidden className="absolute -bottom-20 right-40 h-40 w-40 rounded-full bg-[#ffb000]/40" />
+          <div className="relative grid items-center gap-6 md:grid-cols-[1fr_auto]">
+            <div>
+              <p className={`${display.className} text-sm font-extrabold uppercase tracking-wider text-[#b81f1f]`}>Hungry?</p>
+              <h2 className={`${display.className} mt-1 text-3xl font-extrabold leading-[1.05] text-zinc-900 md:text-[44px]`}>Order now, pick it up hot.</h2>
+              <p className="mt-2 max-w-md text-[15px] font-medium text-zinc-800">Order your takeaway here, skip the wait and pay at the counter. Or message us on WhatsApp.</p>
+              <div className="mt-5 flex flex-wrap gap-3">
+                {!closed && <button onClick={onPickup} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#d62828] px-6 font-bold text-white hover:bg-[#b81f1f]"><ShoppingBag size={18} />Order for pickup</button>}
+                <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-zinc-900 px-6 font-bold text-white hover:bg-black"><WhatsAppIcon size={20} />WhatsApp</a>
+                <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-zinc-900 px-6 font-bold text-zinc-900 hover:bg-zinc-900 hover:text-white"><Phone size={18} />{PHONE}</a>
+              </div>
+            </div>
+            <div aria-hidden className="relative mx-auto hidden h-52 w-64 md:block">
+              <img src="/site/quarter-broast.jpg" alt="" className="absolute left-0 top-0 h-44 w-44 -rotate-6 rounded-full object-cover ring-[6px] ring-white" />
+              <img src="/site/hot-buffalo-wings.jpg" alt="" className="absolute bottom-0 right-0 h-32 w-32 rotate-6 rounded-full object-cover ring-[6px] ring-white" />
+            </div>
           </div>
         </div>
       </div>
-      <div className="bg-[#1d1d22] text-sm text-zinc-400">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-3">
-          <div><p className="font-bold uppercase tracking-wider text-zinc-200">CRSP</p><p className="mt-3">Watta Khail Chowk, Mianwali</p><p className="mt-1">Saudi style injected broast, burgers, wraps and wings.</p></div>
-          <div><p className="font-bold uppercase tracking-wider text-zinc-200">Order</p><a href="#menu" className="mt-3 block hover:text-white">Menu</a><a href={waLink()} target="_blank" rel="noreferrer" className="mt-1 block hover:text-white">WhatsApp</a><a href={RATE_URL} target="_blank" rel="noreferrer" className="mt-1 block hover:text-white">Rate us on Google</a></div>
-          <div><p className="font-bold uppercase tracking-wider text-zinc-200">More</p><p className="mt-3">Developed by <a href="https://orixto.com" target="_blank" rel="noreferrer" className="font-semibold text-white hover:underline">Orixto</a></p><a href="/?portal=1" className="mt-1 block text-xs hover:text-white">Staff login</a></div>
+
+      <div className="-mt-20 bg-[#18181b] pt-28 text-sm">
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <div>
+            <span className="inline-block rounded-2xl bg-white px-3 py-2"><Logo height={34} /></span>
+            <p className="mt-4 max-w-xs leading-relaxed text-zinc-300">Saudi style injected broast, smash burgers, wraps and wings. Fried fresh in Mianwali.</p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              <a href={waLink()} target="_blank" rel="noreferrer" aria-label="WhatsApp" className={round}><WhatsAppIcon size={18} /></a>
+              {SOCIALS.filter((n) => links[n.key]).map((n) => (
+                <a key={n.key} href={links[n.key]} target="_blank" rel="noreferrer" aria-label={n.name} className={round}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{SOCIAL_ICON[n.key]}</svg>
+                </a>
+              ))}
+            </div>
+          </div>
+          <div id="visit" className="scroll-mt-24">
+            <p className={head}>Visit us</p>
+            <p className="mt-4 flex gap-2 text-zinc-200"><MapPin size={16} className="mt-0.5 shrink-0 text-[#ffc72c]" />Watta Khail Chowk,<br />Mianwali</p>
+            <p className="mt-3 flex gap-2 text-zinc-200"><Clock size={16} className="mt-0.5 shrink-0 text-[#ffc72c]" />{hours}</p>
+            <a href={mapsLink(shop)} target="_blank" rel="noreferrer" className="mt-3 inline-block font-bold text-white underline decoration-[#ffc72c] decoration-2 underline-offset-4">Get directions</a>
+          </div>
+          <div>
+            <p className={head}>Order</p>
+            <div className="mt-3">
+              <a href="#menu" className={link}>Full menu</a>
+              <a href="#deals" className={link}>Deals</a>
+              <a href="#skip-the-wait" className={link}>Pickup · skip the wait</a>
+              <span className="block py-1 text-zinc-300">Free delivery over Rs 1,000</span>
+            </div>
+          </div>
+          <div>
+            <p className={head}>Contact</p>
+            <div className="mt-3">
+              <a href={`tel:${PHONE.replace(/\s/g, "")}`} className={link}>Call {PHONE}</a>
+              <a href={waLink()} target="_blank" rel="noreferrer" className={link}>WhatsApp us</a>
+              <a href={RATE_URL} target="_blank" rel="noreferrer" className={`${link} flex items-center gap-1.5`}><Star size={14} className="text-amber-400" fill="currentColor" />Rate us on Google</a>
+            </div>
+          </div>
+        </div>
+        <div className="border-t border-white/10">
+          <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-zinc-500 sm:flex-row">
+            <p>© {new Date().getFullYear()} CRSP Watta Khail Chowk. All rights reserved.</p>
+            <p>Developed by <a href="https://orixto.com" target="_blank" rel="noreferrer" className="font-semibold text-zinc-300 hover:text-white">Orixto</a><span className="mx-2">·</span><a href="/?portal=1" className="hover:text-zinc-300">Staff login</a></p>
+          </div>
         </div>
       </div>
     </footer>
