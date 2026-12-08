@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createTerminal, saveTaxRule, setPaymentMethodEnabled, setPaymentMethodProvider } from "@/lib/actions/settings";
-import { saveBusiness, saveReceiptText, setDeliveryArea, setWebsiteOrdering } from "@/lib/actions/settings";
+import { saveBusiness, saveReceiptText, setDeliveryArea, setSocialLinks, setWebsiteOrdering } from "@/lib/actions/settings";
 import { saveLoyaltyRules } from "@/lib/actions/customers-admin";
 import { removeScheduledReport, saveScheduledReport, sendSummaryNow } from "@/lib/actions/notify";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ type Rep = { id: string; channel: string; recipient: string; sendAt: string; las
 type Biz = { name: string; ntn: string; strn: string; serviceChargePercent: number; lockMinutes: number };
 type Rcpt = { header: string; footer: string; footerUr: string };
 
-export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website, delivery }: { delivery: { lat: number; lng: number; extraPerKm: number; confirmed: boolean } | null; can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string; hours: string } | null }) {
+export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports, business, receipt, website, delivery, social }: { social: Record<string, string> | null; delivery: { lat: number; lng: number; extraPerKm: number; confirmed: boolean } | null; can: { payments: boolean; tax: boolean; terminals: boolean; loyalty: boolean; business: boolean }; methods: { method: string; enabled: boolean; provider: string; options: { id: string; label: string }[] }[]; taxes: Tax[]; terminals: { id: string; name: string; lastSeen: string | null }[]; loyalty: Loyalty; reports: Rep[]; business: Biz | null; receipt: Rcpt | null; website: { open: boolean; message: string; hours: string } | null }) {
   const router = useRouter();
   const [, start] = useTransition();
   const [msg, setMsg] = useState("");
@@ -28,6 +28,7 @@ export function SettingsPanel({ can, methods, taxes, terminals, loyalty, reports
       <h1 className="text-3xl font-bold">Settings</h1>
       {msg && <p className="rounded-xl bg-accent/20 p-3">{msg}</p>}
       {website && <WebsiteSection value={website} onSave={(v) => run(() => setWebsiteOrdering(v))} />}
+      {social && <SocialSection value={social} onSave={(v) => run(() => setSocialLinks(v))} />}
       {delivery && <DeliverySection value={delivery} onSave={(v) => run(() => setDeliveryArea(v))} />}
       {business && <BusinessSection value={business} onSave={(v) => run(() => saveBusiness(v), "Business details saved")} />}
       {receipt && <ReceiptSection value={receipt} onSave={(v) => run(() => saveReceiptText(v), "Receipt text saved")} />}
@@ -195,6 +196,20 @@ function DeliverySection({ value, onSave }: { value: { lat: number; lng: number;
         <Button onClick={() => onSave({ lat: Number(lat), lng: Number(lng), extraPerKmRupees: Number(perKm) })}>Save</Button>
       </div>
       {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
+    </section>
+  );
+}
+
+function SocialSection({ value, onSave }: { value: Record<string, string>; onSave: (v: Record<string, string>) => void }) {
+  const [v, setV] = useState(value);
+  return (
+    <section className="rounded-2xl border-2 border-border p-4">
+      <h2 className="text-lg font-semibold">Social media on the website</h2>
+      <p className="mt-1 text-sm text-muted">Paste the link of each page. Empty ones are not shown. WhatsApp is always shown with the shop number.</p>
+      {([["instagram", "Instagram"], ["facebook", "Facebook"], ["tiktok", "TikTok"], ["youtube", "YouTube"]] as const).map(([k, name]) => (
+        <div key={k} className="mt-3"><label className="text-sm font-medium">{name}</label><Input value={v[k] ?? ""} maxLength={300} placeholder={`https://${k}.com/…`} onChange={(e) => setV({ ...v, [k]: e.target.value })} /></div>
+      ))}
+      <Button className="mt-3" onClick={() => onSave(v)}>Save links</Button>
     </section>
   );
 }

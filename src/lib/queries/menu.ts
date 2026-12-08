@@ -7,6 +7,7 @@ import * as s from "@/lib/db/schema";
 import type { Nutrition } from "@/lib/domain/nutrition";
 import { loadNutritionMaps } from "./nutrition";
 import { DEFAULT_EXTRA_PER_KM, DEFAULT_SHOP, type DeliveryConfig } from "@/lib/domain/delivery-zone";
+import type { SocialLinks } from "@/lib/domain/social";
 
 export type PosModifier = { id: string; name: string; priceDelta: number; isDefault: boolean; nutrition: Nutrition | null };
 export type PosGroup = { id: string; name: string; min: number; max: number; modifiers: PosModifier[] };
@@ -143,9 +144,9 @@ export const DEFAULT_HOURS = "12:00 PM to 1:00 AM, every day";
 export const DEFAULT_CLOSED_MESSAGE = "We are not taking website orders right now. You are welcome to visit us at the shop for takeaway, or call us.";
 
 /** Whether the website takes orders (off until the owner switches it on in Admin → Settings), and the note shown while it is off. */
-export async function websiteOrderStatus(): Promise<{ open: boolean; message: string; hours: string }> {
+export async function websiteOrderStatus(): Promise<{ open: boolean; message: string; hours: string; social: SocialLinks }> {
   const db = await getDb();
   const [b] = await db.select().from(s.business).limit(1);
-  const st = (b?.settings ?? {}) as { websiteOrdersOpen?: boolean; websiteClosedMessage?: string; websiteHours?: string };
-  return { open: st.websiteOrdersOpen === true, message: st.websiteClosedMessage?.trim() || DEFAULT_CLOSED_MESSAGE, hours: st.websiteHours?.trim() || DEFAULT_HOURS };
+  const st = (b?.settings ?? {}) as { websiteOrdersOpen?: boolean; websiteClosedMessage?: string; websiteHours?: string; websiteSocial?: SocialLinks };
+  return { open: st.websiteOrdersOpen === true, message: st.websiteClosedMessage?.trim() || DEFAULT_CLOSED_MESSAGE, hours: st.websiteHours?.trim() || DEFAULT_HOURS, social: st.websiteSocial ?? {} };
 }

@@ -10,6 +10,7 @@ import { audit } from "@/lib/auth/audit";
 import { PermissionError, requirePermission } from "@/lib/auth/session";
 import { PERMISSIONS, type Permission } from "@/lib/domain/permissions";
 import { providersFor, type PayMethod } from "@/lib/adapters/payments";
+import { SOCIALS, cleanSocialLink, type SocialLinks } from "@/lib/domain/social";
 
 type R = { ok: true; message?: string } | { ok: false; error: string };
 async function guard(fn: () => Promise<R>): Promise<R> {
@@ -139,6 +140,24 @@ export async function setWebsiteOrdering(raw: unknown): Promise<R> {
     revalidatePath("/admin/settings");
     revalidatePath("/");
     return { ok: true, message: v.open ? "Website is now taking orders" : "Website orders are switched off" };
+  });
+}
+
+export async function setSocialLinks(raw: unknown): Promise<R> {
+  return guard(async () => {
+    const session = await requirePermission("settings.business");
+    const v = z.record(z.string(), z.string().max(300)).parse(raw);
+    const links: SocialLinks = {};
+    for (const net of SOCIALS) {
+      const link = cleanSocialLink(net.key, v[net.key] ?? "");
+      if (link === null) return { ok: false, error: `That is not a ${net.name} page link` };
+      if (link) links[net.key] = link;
+    }
+    await mergeBusinessSettings({ websiteSocial: links });
+    await audit(session, { action: "settings.social", entity: "business", after: links });
+    revalidatePath("/admin/settings");
+    revalidatePath("/");
+    return { ok: true, message: "Social media links saved" };
   });
 }
 

@@ -12,6 +12,8 @@ import { placeWebsiteOrder } from "@/lib/actions/orders";
 import { lookupWebsitePhone } from "@/lib/actions/website-lookup";
 import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
 import type { PublicMenu, PosItem } from "@/lib/queries/menu";
+import { SOCIALS, type SocialKey, type SocialLinks } from "@/lib/domain/social";
+import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 
 const PHONE = SHOP_PHONE;
 const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=CRSP&shem=epsd1,esd2e,ltae,rimspwouoe,sdpie&shndl=30&source=sh/x/loc/osrp/m5/1&kgs=b0f0058efcc035ea&utm_source=epsd1,esd2e,ltae,rimspwouoe,sdpie,sh/x/loc/osrp/m5/1&zx=1793112095256#lrd=0x39271980f6068057:0x776594746f9f7093,3,,,,";
@@ -21,7 +23,7 @@ type Line = { key: string; itemId: string; name: string; price: number; qty: num
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
 const imageOf = (i: PosItem) => dealImage(i.name); // only the deal photos from the menu card; regular items show no picture
-export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string; hours: string }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
+export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
@@ -76,6 +78,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
           <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Crispy. Juicy. Spicy.</h1>
           <p className="mx-auto mt-3 max-w-xl text-zinc-600">Real Saudi-style spicy injected broast, burgers, wraps, wings and deals — hot to your door. Pay cash on delivery.</p>
           {closed ? <ClosedNotice message={orders.message} /> : <OpenNotice hours={orders.hours} />}
+          <SocialRow links={orders.social} />
           {!closed && openingOfferBps() > 0 && (
             <div className="mx-auto mt-8 max-w-xl drop-shadow-[0_2px_10px_rgba(0,0,0,.14)]">
               <div className="ticket flex items-stretch">
@@ -121,11 +124,12 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
         ))}
       </section>
 
-      <BroastPromo items={menu.items.filter((i) => /injected broast/i.test(i.name) && i.available)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <StripsPromo items={menu.items.filter((i) => /chicken strips/i.test(i.name) && i.available)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       <footer className="mt-16 border-t border-zinc-200 bg-zinc-50 py-8 text-center text-sm text-zinc-500">
         <p className="font-semibold text-zinc-700">CRSP · Watta Khail Chowk, Mianwali</p>
         <p className="mt-1">Call {PHONE}</p>
+        <SocialRow links={orders.social} />
         <p className="mt-4"><a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine inline-flex h-11 items-center gap-2 rounded-full border border-amber-300 bg-amber-50 px-5 font-bold text-amber-800"><Star size={16} fill="currentColor" />Rate us on Google</a></p>
         <p className="mt-3">Developed by <a href="https://orixto.com" target="_blank" rel="noreferrer" className="font-bold text-[#d62828] underline-offset-2 hover:underline">Orixto</a></p>
         <p className="mt-2"><a href="/?portal=1" className="text-xs text-zinc-400 hover:text-zinc-600">Staff login</a></p>
@@ -176,22 +180,22 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
 }
 
 /** Shown at the top while the kitchen is flooded with opening-week orders. */
-/** Promotion under the menu: the shop's Spicy Injected Broast, with one tap to put a size in the basket. */
-function BroastPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+/** Promotion under the menu: the shop's Chicken Strips, with one tap to put them in the basket. */
+function StripsPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
   if (!items.length) return null;
   return (
-    <section aria-labelledby="broast-title" className="mx-auto mt-14 max-w-6xl px-4">
+    <section aria-labelledby="promo-title" className="mx-auto mt-14 max-w-6xl px-4">
       <div className="grid overflow-hidden rounded-3xl bg-zinc-950 text-white lg:grid-cols-[1.1fr_1fr]">
         <div className="grid grid-cols-2 gap-1">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/site/injected-broast-1.jpg" alt="Crispy injected chicken broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
+          <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/site/injected-broast-2.jpg" alt="Crispy chicken with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
+          <img src="/site/chicken-strips-2.jpg" alt="A crispy chicken strip with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-full max-h-[520px] w-full object-cover" />
         </div>
         <div className="flex flex-col justify-center p-6 sm:p-9">
-          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Our speciality</p>
-          <h2 id="broast-title" className="mt-2 text-3xl font-black sm:text-4xl">Spicy Injected Broast</h2>
-          <p className="mt-3 text-zinc-300">Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside.</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">Try our</p>
+          <h2 id="promo-title" className="mt-2 text-3xl font-black sm:text-4xl">Chicken Strips</h2>
+          <p className="mt-3 text-zinc-300">Whole chicken breast strips, crispy outside and juicy inside.</p>
           <ul className="mt-5 space-y-2">
             {items.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
@@ -203,6 +207,28 @@ function BroastPromo({ items, closed, onAdd }: { items: PosItem[]; closed: boole
         </div>
       </div>
     </section>
+  );
+}
+
+const SOCIAL_ICON: Record<SocialKey, React.ReactNode> = {
+  instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="0.6" fill="currentColor" /></>,
+  facebook: <path d="M15 3h-2.5A4.5 4.5 0 0 0 8 7.5V10H5.5v3.5H8V21h3.5v-7.5H14l.5-3.5h-3V7.7c0-.8.4-1.2 1.3-1.2H15z" />,
+  tiktok: <path d="M14 3v11.5a3.5 3.5 0 1 1-3.5-3.5M14 3c.4 2.8 2.2 4.6 5 5" />,
+  youtube: <><rect x="2.5" y="5.5" width="19" height="13" rx="4" /><path d="m10 9 5 3-5 3z" fill="currentColor" /></>,
+};
+
+/** Follow us: the shop's pages set in Admin, plus WhatsApp. */
+function SocialRow({ links }: { links: SocialLinks }) {
+  const pill = "inline-flex h-10 items-center gap-2 rounded-full border border-zinc-200 bg-white px-4 text-sm font-bold text-zinc-800 hover:border-[#d62828] hover:text-[#d62828]";
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+      <a className={pill} href={`https://wa.me/92${PHONE.replace(/\D/g, "").replace(/^0/, "")}`} target="_blank" rel="noreferrer"><WhatsAppIcon size={18} />WhatsApp</a>
+      {SOCIALS.filter((n) => links[n.key]).map((n) => (
+        <a key={n.key} className={pill} href={links[n.key]} target="_blank" rel="noreferrer">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{SOCIAL_ICON[n.key]}</svg>{n.name}
+        </a>
+      ))}
+    </div>
   );
 }
 
@@ -255,7 +281,7 @@ function ItemCard({ item, qty, closed, onAdd, onChange }: { item: PosItem; qty: 
       <button onClick={() => onChange(1)} aria-label="More" className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d62828] text-white active:scale-95"><Plus size={16} /></button>
     </div>
   ) : (
-    <button onClick={onAdd} className="btn-shine h-10 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold text-white active:scale-95">{isDeal ? "Add to basket" : "Add"}</button>
+    <button onClick={onAdd} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold text-white active:scale-95">{isDeal ? "Add to basket" : "Add"}</button>
   );
   return isDeal && img ? (
     <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
