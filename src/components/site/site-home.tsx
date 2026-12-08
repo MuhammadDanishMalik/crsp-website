@@ -229,6 +229,9 @@ function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed:
           <img src="/site/beef-oklahoma.jpg" alt="Double patty Beef Oklahoma smash burger with cheese, onions and pickles" width={800} height={1000} loading="lazy" className="max-h-[520px] w-full object-cover" />
         </div>
       </Promo>
+      <Promo id="wings-title" eyebrow="Hot and saucy" title="Hot Buffalo Wings" text="Crispy wings covered in hot buffalo sauce and chilli flakes." rows={sizes(/buffalo wings/i)} closed={closed}>
+        <img src="/site/hot-buffalo-wings.jpg" alt="A box of CRSP hot buffalo wings" width={904} height={1000} loading="lazy" className="h-80 w-full object-cover lg:h-[440px]" />
+      </Promo>
       <Promo id="strips-title" eyebrow="Try our" title="Chicken Strips" text="Chicken strips, crispy outside and juicy inside." rows={sizes(/chicken strips/i)} closed={closed}>
         <div className="grid grid-cols-2 gap-1 bg-white">
           <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-64 w-full object-cover" />
