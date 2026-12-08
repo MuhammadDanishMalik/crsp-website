@@ -124,7 +124,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
         ))}
       </section>
 
-      <Promos items={menu.items} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <Promos items={menu.items} onAddWith={(i, mods) => { add(i, mods); setCartOpen(true); }} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       <footer className="mt-16 border-t border-zinc-200 bg-zinc-50 py-8 text-center text-sm text-zinc-500">
         <p className="font-semibold text-zinc-700">CRSP · Watta Khail Chowk, Mianwali</p>
@@ -181,8 +181,9 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
 
 /** Shown at the top while the kitchen is flooded with opening-week orders. */
 /** A promotion under the menu: photos on one side, the sizes with "Add to basket" on the other. */
-function Promo({ id, eyebrow, title, text, items, closed, onAdd, children }: { id: string; eyebrow: string; title: string; text: string; items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void; children: React.ReactNode }) {
-  if (!items.length) return null;
+type PromoRow = { key: string; label: string; price: number; add: () => void };
+function Promo({ id, eyebrow, title, text, rows, closed, children }: { id: string; eyebrow: string; title: string; text: string; rows: PromoRow[]; closed: boolean; children: React.ReactNode }) {
+  if (!rows.length) return null;
   return (
     <section aria-labelledby={id} className="mx-auto mt-14 max-w-6xl px-4">
       <div className="grid overflow-hidden rounded-3xl bg-zinc-950 text-white lg:grid-cols-[1.1fr_1fr]">
@@ -192,10 +193,10 @@ function Promo({ id, eyebrow, title, text, items, closed, onAdd, children }: { i
           <h2 id={id} className="mt-2 text-3xl font-black sm:text-4xl">{title}</h2>
           <p className="mt-3 text-zinc-300">{text}</p>
           <ul className="mt-5 space-y-2">
-            {items.map((i) => (
-              <li key={i.id} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
-                <span className="min-w-0"><span className="block font-bold">{/\(([^)]+)\)/.exec(i.name)?.[1] ?? i.name}</span><span className="text-sm font-semibold text-amber-300">{formatPKR(i.price)}</span></span>
-                {!closed && <button onClick={() => onAdd(i)} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold">Add to basket</button>}
+            {rows.map((r) => (
+              <li key={r.key} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
+                <span className="min-w-0"><span className="block font-bold">{r.label}</span><span className="text-sm font-semibold text-amber-300">{formatPKR(r.price)}</span></span>
+                {!closed && <button onClick={r.add} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold">Add to basket</button>}
               </li>
             ))}
           </ul>
@@ -206,16 +207,29 @@ function Promo({ id, eyebrow, title, text, items, closed, onAdd, children }: { i
 }
 
 /* eslint-disable @next/next/no-img-element */
-function Promos({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void; onAddWith: (item: PosItem, mods: Line["mods"]) => void }) {
   const available = (re: RegExp) => items.filter((i) => re.test(i.name) && i.available);
+  const sizes = (re: RegExp): PromoRow[] => available(re).map((i) => ({ key: i.id, label: /\(([^)]+)\)/.exec(i.name)?.[1] ?? i.name, price: i.price, add: () => onAdd(i) }));
+  // Beef Oklahoma: as on the menu (single), or with the menu's "Extra patty" add-on (double)
+  const beef = available(/oklahoma/i)[0];
+  const patty = beef?.groups.flatMap((g) => g.modifiers).find((m) => /patty/i.test(m.name));
+  const beefRows: PromoRow[] = !beef ? [] : [
+    { key: "single", label: "Single patty", price: beef.price, add: () => onAdd(beef) },
+    ...(patty ? [{ key: "double", label: "Double patty", price: beef.price + patty.priceDelta, add: () => onAddWith(beef, [{ id: patty.id, name: patty.name, priceDelta: patty.priceDelta }]) }] : []),
+  ];
   return (
     <>
-      <Promo id="broast-title" eyebrow="Our speciality" title="Spicy Injected Broast" text="Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside." items={available(/injected broast/i)} closed={closed} onAdd={onAdd}>
+      <Promo id="broast-title" eyebrow="Our speciality" title="Spicy Injected Broast" text="Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside." rows={sizes(/injected broast/i)} closed={closed}>
         <div className="flex items-center justify-center bg-white p-4">
           <img src="/site/injected-broast.jpg" alt="A piece of crispy injected broast" width={736} height={736} loading="lazy" className="max-h-[440px] w-full object-contain" />
         </div>
       </Promo>
-      <Promo id="strips-title" eyebrow="Try our" title="Chicken Strips" text="Chicken strips, crispy outside and juicy inside." items={available(/chicken strips/i)} closed={closed} onAdd={onAdd}>
+      <Promo id="beef-title" eyebrow="Smash burger" title="Beef Oklahoma" text="Smashed beef with caramelised onions and melted cheese. Make it double." rows={beefRows} closed={closed}>
+        <div className="flex items-center justify-center bg-[#450406]">
+          <img src="/site/beef-oklahoma.jpg" alt="Double patty Beef Oklahoma smash burger with cheese, onions and pickles" width={800} height={1000} loading="lazy" className="max-h-[520px] w-full object-cover" />
+        </div>
+      </Promo>
+      <Promo id="strips-title" eyebrow="Try our" title="Chicken Strips" text="Chicken strips, crispy outside and juicy inside." rows={sizes(/chicken strips/i)} closed={closed}>
         <div className="grid grid-cols-2 gap-1 bg-white">
           <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-64 w-full object-cover" />
           <img src="/site/chicken-strips-2.jpg" alt="A crispy chicken strip with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-64 w-full object-cover" />
