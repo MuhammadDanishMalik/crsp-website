@@ -258,9 +258,8 @@ const Badge = ({ text, className = "" }: { text: string; className?: string }) =
 
 /** The top of the page: the brand on the left, the shop's own food photos on the right (they change by themselves). */
 const HERO = [
-  { match: /injected broast \(quarter\)/i, src: "/site/quarter-broast.jpg", name: "Quarter Injected Broast" },
-  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", name: "Hot Buffalo Wings" },
-  { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", name: "Chicken Strips" },
+  { match: /injected broast \(quarter\)/i, src: "/site/quarter-broast.jpg", big: "/site/hero-broast.jpg", name: "Quarter Injected Broast" },
+  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", big: "/site/hero-wings.jpg", name: "Hot Buffalo Wings" },
 ];
 
 function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
@@ -276,8 +275,8 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
     <section aria-label="CRSP" className="relative isolate overflow-hidden bg-[#140b07] text-white">
       {/* the food fills the whole banner; the slow zoom makes it feel alive */}
       {shots.map((s, n) => (
-        <img key={s.src} src={s.src} alt={s.name} loading={n === 0 ? "eager" : "lazy"}
-          className={`absolute inset-0 -z-10 h-full w-full object-cover transition-[opacity,transform] duration-[1200ms] ease-out ${n === at ? "scale-105 opacity-100" : "scale-100 opacity-0"}`} />
+        <img key={s.src} src={s.big} alt={s.name} loading={n === 0 ? "eager" : "lazy"} fetchPriority={n === 0 ? "high" : "auto"}
+          className={`absolute inset-0 -z-10 h-full w-full object-cover transition-[opacity,transform] duration-[1200ms] ease-out md:object-[70%_center] ${n === at ? "scale-[1.03] opacity-100" : "scale-100 opacity-0"}`} />
       ))}
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-[#140b07]/95 via-[#140b07]/45 to-transparent" />
       <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-[#140b07]/70 via-transparent to-transparent md:from-[#140b07]/40" />
