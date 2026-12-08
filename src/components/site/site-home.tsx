@@ -1,4 +1,5 @@
 "use client";
+import { Oswald } from "next/font/google";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
@@ -16,6 +17,7 @@ import { SOCIALS, type SocialKey, type SocialLinks } from "@/lib/domain/social";
 import { WhatsAppIcon } from "@/components/brand/whatsapp-icon";
 
 const PHONE = SHOP_PHONE;
+const display = Oswald({ subsets: ["latin"], weight: ["700"], display: "swap" });
 const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=CRSP&shem=epsd1,esd2e,ltae,rimspwouoe,sdpie&shndl=30&source=sh/x/loc/osrp/m5/1&kgs=b0f0058efcc035ea&utm_source=epsd1,esd2e,ltae,rimspwouoe,sdpie,sh/x/loc/osrp/m5/1&zx=1793112095256#lrd=0x39271980f6068057:0x776594746f9f7093,3,,,,";
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
@@ -181,64 +183,81 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 }
 
 /** Shown at the top while the kitchen is flooded with opening-week orders. */
-/** A promotion under the menu: photos on one side, the sizes with "Add to basket" on the other. */
-type PromoRow = { key: string; label: string; price: number; add: () => void };
-function Promo({ id, eyebrow, title, text, rows, closed, children }: { id: string; eyebrow: string; title: string; text: string; rows: PromoRow[]; closed: boolean; children: React.ReactNode }) {
-  if (!rows.length) return null;
+/* eslint-disable @next/next/no-img-element */
+type Choice = { key: string; label: string; price: number; add: () => void };
+type Offer = { id: string; title: string; line: string; photos: { src: string; alt: string }[]; choices: Choice[] };
+
+/** Poster style offer: cream card, big name and price, photo on one side. Pick a size, the price changes; tap the small photos to look. */
+function OfferCard({ offer, flip, closed }: { offer: Offer; flip: boolean; closed: boolean }) {
+  const [choice, setChoice] = useState(0);
+  const [photo, setPhoto] = useState(0);
+  const [added, setAdded] = useState(false);
+  useEffect(() => { if (!added) return; const t = setTimeout(() => setAdded(false), 1600); return () => clearTimeout(t); }, [added]);
+  const c = offer.choices[Math.min(choice, offer.choices.length - 1)];
+  if (!c) return null;
+  const rupees = Math.round(c.price / 100).toLocaleString("en-PK");
   return (
-    <section aria-labelledby={id} className="mx-auto mt-14 max-w-6xl px-4">
-      <div className="grid overflow-hidden rounded-3xl bg-zinc-950 text-white lg:grid-cols-[1.1fr_1fr]">
-        {children}
-        <div className="flex flex-col justify-center p-6 sm:p-9">
-          <p className="text-xs font-bold uppercase tracking-widest text-amber-400">{eyebrow}</p>
-          <h2 id={id} className="mt-2 text-3xl font-black sm:text-4xl">{title}</h2>
-          <p className="mt-3 text-zinc-300">{text}</p>
-          <ul className="mt-5 space-y-2">
-            {rows.map((r) => (
-              <li key={r.key} className="flex items-center justify-between gap-3 rounded-2xl bg-white/10 px-4 py-3">
-                <span className="min-w-0"><span className="block font-bold">{r.label}</span><span className="text-sm font-semibold text-amber-300">{formatPKR(r.price)}</span></span>
-                {!closed && <button onClick={r.add} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold">Add to basket</button>}
-              </li>
+    <section aria-labelledby={offer.id} className={`group relative flex flex-col overflow-hidden rounded-[2rem] bg-[#fdf3dc] shadow-lg transition-shadow hover:shadow-2xl sm:min-h-[340px] ${flip ? "sm:flex-row-reverse" : "sm:flex-row"}`}>
+      <div className="relative h-60 shrink-0 overflow-hidden sm:h-auto sm:w-[52%]">
+        <img src={offer.photos[photo].src} alt={offer.photos[photo].alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-105" />
+        {offer.photos.length > 1 && (
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+            {offer.photos.map((ph, n) => (
+              <button key={ph.src} onClick={() => setPhoto(n)} aria-label={`Photo ${n + 1}`} aria-pressed={n === photo} className={`h-12 w-12 overflow-hidden rounded-xl border-2 shadow ${n === photo ? "border-[#e63312]" : "border-white/80"}`}>
+                <img src={ph.src} alt="" loading="lazy" className="h-full w-full object-cover" />
+              </button>
             ))}
-          </ul>
+          </div>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-center p-6 sm:p-8">
+        <h2 id={offer.id} className={`${display.className} text-4xl font-bold uppercase leading-[1.05] text-[#2b2b2b] sm:text-5xl`}>{offer.title}</h2>
+        <p className="mt-2 font-semibold text-zinc-600">{offer.line}</p>
+        {offer.choices.length > 1 && (
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose size">
+            {offer.choices.map((x, n) => (
+              <button key={x.key} onClick={() => setChoice(n)} aria-pressed={n === choice} className={`h-10 rounded-full border-2 px-4 text-sm font-bold ${n === choice ? "border-[#e63312] bg-[#e63312] text-white" : "border-[#e63312]/30 bg-white text-zinc-800"}`}>{x.label}</button>
+            ))}
+          </div>
+        )}
+        <div className="mt-4 flex items-end gap-2 text-[#e63312]">
+          <span className="pb-2 text-sm font-bold leading-tight text-zinc-600">only<br /><span className="text-xl text-[#2b2b2b]">Rs</span></span>
+          <span className={`${display.className} text-7xl font-bold leading-none tabular-nums`}>{rupees}</span>
+          {offer.choices.length === 1 && <span className="pb-2 text-sm font-bold text-zinc-600">{c.label}</span>}
         </div>
+        {!closed && (
+          <button onClick={() => { c.add(); setAdded(true); }} className="btn-shine mt-5 h-12 w-full rounded-full bg-[#e63312] px-8 font-bold text-white active:scale-[.98] sm:w-fit">{added ? "Added ✓" : "Add to basket"}</button>
+        )}
       </div>
     </section>
   );
 }
 
-/* eslint-disable @next/next/no-img-element */
 function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void; onAddWith: (item: PosItem, mods: Line["mods"]) => void }) {
   const available = (re: RegExp) => items.filter((i) => re.test(i.name) && i.available);
-  const sizes = (re: RegExp): PromoRow[] => available(re).map((i) => ({ key: i.id, label: /\(([^)]+)\)/.exec(i.name)?.[1] ?? i.name, price: i.price, add: () => onAdd(i) }));
+  const sizes = (re: RegExp): Choice[] => available(re).map((i) => ({ key: i.id, label: /\(([^)]+)\)/.exec(i.name)?.[1] ?? i.name, price: i.price, add: () => onAdd(i) }));
   // Beef Oklahoma: as on the menu (single), or with the menu's "Extra patty" add-on (double)
   const beef = available(/oklahoma/i)[0];
   const patty = beef?.groups.flatMap((g) => g.modifiers).find((m) => /patty/i.test(m.name));
-  const beefRows: PromoRow[] = !beef ? [] : [
+  const beefChoices: Choice[] = !beef ? [] : [
     { key: "single", label: "Single patty", price: beef.price, add: () => onAdd(beef) },
     ...(patty ? [{ key: "double", label: "Double patty", price: beef.price + patty.priceDelta, add: () => onAddWith(beef, [{ id: patty.id, name: patty.name, priceDelta: patty.priceDelta }]) }] : []),
   ];
+  const offers: Offer[] = [
+    { id: "broast-title", title: "Injected Broast", line: "Spicy Saudi style, with fries and sauce dip", choices: sizes(/injected broast/i), photos: [{ src: "/site/quarter-broast.jpg", alt: "CRSP quarter spicy injected broast with fries" }] },
+    { id: "wings-title", title: "Buffalo Wings", line: "Hot buffalo sauce and chilli flakes", choices: sizes(/buffalo wings/i), photos: [{ src: "/site/hot-buffalo-wings.jpg", alt: "A box of CRSP hot buffalo wings" }] },
+    { id: "beef-title", title: "Beef Oklahoma", line: "Smashed beef, melted cheese and onions", choices: beefChoices, photos: [{ src: "/site/beef-oklahoma.jpg", alt: "Double patty Beef Oklahoma smash burger" }] },
+    { id: "strips-title", title: "Chicken Strips", line: "Crispy outside, juicy inside", choices: sizes(/chicken strips/i), photos: [
+      { src: "/site/chicken-strips-1.jpg", alt: "A crispy chicken strip broken open" }, { src: "/site/chicken-strips-2.jpg", alt: "A chicken strip with creamy sauce" }, { src: "/site/chicken-strips-3.jpg", alt: "Chicken strips with ketchup and mayo" },
+    ] },
+  ].filter((o) => o.choices.length);
+  if (!offers.length) return null;
   return (
-    <>
-      <Promo id="broast-title" eyebrow="Our speciality" title="Spicy Injected Broast" text="Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside." rows={sizes(/injected broast/i)} closed={closed}>
-        <img src="/site/quarter-broast.jpg" alt="CRSP quarter spicy injected broast with fries" width={1100} height={1078} loading="lazy" className="h-80 w-full object-cover lg:h-[480px]" />
-      </Promo>
-      <Promo id="beef-title" eyebrow="Smash burger" title="Beef Oklahoma" text="Smashed beef with caramelised onions and melted cheese. Make it double." rows={beefRows} closed={closed}>
-        <div className="flex items-center justify-center bg-[#450406]">
-          <img src="/site/beef-oklahoma.jpg" alt="Double patty Beef Oklahoma smash burger with cheese, onions and pickles" width={800} height={1000} loading="lazy" className="max-h-[520px] w-full object-cover" />
-        </div>
-      </Promo>
-      <Promo id="wings-title" eyebrow="Hot and saucy" title="Hot Buffalo Wings" text="Crispy wings covered in hot buffalo sauce and chilli flakes." rows={sizes(/buffalo wings/i)} closed={closed}>
-        <img src="/site/hot-buffalo-wings.jpg" alt="A box of CRSP hot buffalo wings" width={904} height={1000} loading="lazy" className="h-80 w-full object-cover lg:h-[440px]" />
-      </Promo>
-      <Promo id="strips-title" eyebrow="Try our" title="Chicken Strips" text="Chicken strips, crispy outside and juicy inside." rows={sizes(/chicken strips/i)} closed={closed}>
-        <div className="grid grid-cols-2 gap-1 bg-white">
-          <img src="/site/chicken-strips-1.jpg" alt="A crispy chicken strip broken open, showing the juicy meat" width={700} height={900} loading="lazy" className="h-64 w-full object-cover" />
-          <img src="/site/chicken-strips-2.jpg" alt="A crispy chicken strip with creamy sauce poured on top" width={675} height={900} loading="lazy" className="h-64 w-full object-cover" />
-          <img src="/site/chicken-strips-3.jpg" alt="Three crispy chicken strips with ketchup and mayo" width={512} height={512} loading="lazy" className="col-span-2 h-64 w-full bg-[#f2f2f2] object-contain" />
-        </div>
-      </Promo>
-    </>
+    <div className="mt-14 bg-[#e63312] px-4 py-8 sm:py-12">
+      <div className="mx-auto grid max-w-5xl gap-5">
+        {offers.map((o, n) => <OfferCard key={o.id} offer={o} flip={n % 2 === 0} closed={closed} />)}
+      </div>
+    </div>
   );
 }
 /* eslint-enable @next/next/no-img-element */
@@ -293,27 +312,38 @@ function BannerSlider({ slides, closed, onAdd }: { slides: Slide[]; closed: bool
   return (
     <section aria-label="Popular right now" className="relative text-left" onPointerEnter={() => { paused.current = true; }} onPointerLeave={() => { paused.current = false; }}
       onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { setTimeout(() => { paused.current = false; }, 4000); }}>
-      <div ref={track} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-3xl bg-zinc-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div ref={track} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-[2rem] border-4 border-[#e63312] bg-[#fdf3dc] shadow-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {slides.map((sl, n) => (
-          <article key={sl.item.id} className="grid w-full shrink-0 snap-start grid-cols-1 content-start text-white sm:grid-cols-[1.2fr_1fr] sm:content-stretch">
-            <div className={`relative h-52 sm:h-[360px] ${sl.contain ? "bg-white" : "bg-zinc-900"}`}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={sl.src} alt={sl.item.name} loading={n === 0 ? "eager" : "lazy"} className={`absolute inset-0 h-full w-full ${sl.contain ? "object-contain p-2" : "object-cover"}`} />
+          <article key={sl.item.id} className="relative grid w-full shrink-0 snap-start grid-cols-1 content-start overflow-hidden bg-[#fdf3dc] text-[#2b2b2b] sm:grid-cols-[1fr_1.1fr] sm:content-stretch">
+            {/* slanted red stripes, poster style */}
+            <span aria-hidden className="pointer-events-none absolute -right-16 top-0 hidden h-full w-24 -skew-x-12 bg-[#e63312] sm:block" />
+            <span aria-hidden className="pointer-events-none absolute -right-2 top-0 hidden h-full w-3 -skew-x-12 translate-x-[-72px] bg-[#e63312]/60 sm:block" />
+            <div className="relative order-2 flex flex-col justify-start gap-1.5 p-5 pb-11 sm:order-1 sm:justify-center sm:py-9 sm:pl-16 sm:pr-4">
+              <p className="flex items-center gap-2 text-sm font-bold text-[#e63312]">{sl.badge ? <Badge text={sl.badge} /> : null}<span>The best option of the day</span></p>
+              <h2 className={`${display.className} text-4xl font-bold uppercase leading-[1.02] sm:text-6xl`}>{sl.item.name.replace(/\s*\(.*\)$/, "")}</h2>
+              {sl.line && <p className="line-clamp-2 text-sm font-semibold text-zinc-600 sm:text-base">{sl.line}</p>}
+              <div className="flex items-end gap-2 text-[#e63312]">
+                <span className="pb-1.5 text-xs font-bold leading-tight text-zinc-600">only<br /><span className="text-lg text-[#2b2b2b]">Rs</span></span>
+                <span className={`${display.className} text-6xl font-bold leading-none tabular-nums sm:text-7xl`}>{Math.round(sl.item.price / 100).toLocaleString("en-PK")}</span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                {!closed && <button onClick={() => onAdd(sl.item)} className="btn-shine h-12 rounded-full bg-[#e63312] px-7 font-bold text-white active:scale-[.98]">Order now</button>}
+                <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="text-sm font-bold">Call us: {PHONE}</a>
+              </div>
             </div>
-            <div className="flex flex-col justify-start gap-2 p-5 pb-10 sm:justify-center sm:p-8">
-              {sl.badge && <Badge text={sl.badge} />}
-              <h2 className="text-2xl font-black leading-tight sm:text-4xl">{sl.item.name}</h2>
-              {sl.line && <p className="line-clamp-2 text-sm text-zinc-300 sm:text-base">{sl.line}</p>}
-              <p className="text-2xl font-black text-amber-300 sm:text-3xl">{formatPKR(sl.item.price)}</p>
-              {!closed && <button onClick={() => onAdd(sl.item)} className="btn-shine mt-1 h-12 w-full rounded-full bg-[#d62828] px-6 font-bold sm:w-fit">Add to basket</button>}
+            <div className="relative order-1 flex h-56 items-center justify-center p-3 sm:order-2 sm:h-[400px] sm:p-6">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={sl.src} alt={sl.item.name} loading={n === 0 ? "eager" : "lazy"} className={sl.contain
+                ? "h-full w-full rounded-3xl border-4 border-white bg-white object-contain shadow-xl"
+                : "aspect-square h-full rounded-full border-[6px] border-white object-cover shadow-xl"} />
             </div>
           </article>
         ))}
       </div>
       {slides.length > 1 && (
         <>
-          <button onClick={() => go(at - 1)} aria-label="Previous" className="absolute left-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-[180px] sm:flex"><ChevronLeft size={20} /></button>
-          <button onClick={() => go(at + 1)} aria-label="Next" className="absolute right-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-[180px] sm:flex"><ChevronRight size={20} /></button>
+          <button onClick={() => go(at - 1)} aria-label="Previous" className="absolute left-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-1/2 sm:flex"><ChevronLeft size={20} /></button>
+          <button onClick={() => go(at + 1)} aria-label="Next" className="absolute right-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-1/2 sm:flex"><ChevronRight size={20} /></button>
           <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
             {slides.map((sl, n) => <button key={sl.item.id} onClick={() => go(n)} aria-label={`Show ${sl.item.name}`} className={`h-2 rounded-full transition-all ${n === at ? "w-6 bg-[#d62828]" : "w-2 bg-zinc-400/70"}`} />)}
           </div>
