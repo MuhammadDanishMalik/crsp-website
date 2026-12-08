@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clock, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Flame, LocateFixed, Star, MapPin, Minus, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
 import { Logo } from "@/components/brand/logo";
 import { formatPKR } from "@/lib/domain/money";
@@ -23,7 +23,7 @@ type Line = { key: string; itemId: string; name: string; price: number; qty: num
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
 const imageOf = (i: PosItem) => dealImage(i.name); // only the deal photos from the menu card; regular items show no picture
-export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
+export function SiteHome({ menu, orders, delivery, popular }: { popular: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
@@ -73,9 +73,10 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
       </header>
 
       <section className="border-b border-zinc-100 bg-white">
-        <div className="mx-auto max-w-6xl px-4 py-10 text-center sm:py-14">
-          <p className="text-sm font-bold uppercase tracking-widest text-[#d62828]">CRSP Watta Khail Chowk · Mianwali</p>
-          <h1 className="mt-2 text-4xl font-black tracking-tight sm:text-6xl">Crispy. Juicy. Spicy.</h1>
+        <div className="mx-auto max-w-6xl px-4 pb-8 pt-4 text-center sm:pt-6">
+          <BannerSlider slides={bannerSlides(menu.items, popular)} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+          <p className="mt-7 text-xs font-bold uppercase tracking-widest text-[#d62828] sm:text-sm">CRSP Watta Khail Chowk · Mianwali</p>
+          <h1 className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">Crispy. Juicy. Spicy.</h1>
           <p className="mx-auto mt-3 max-w-xl text-zinc-600">Real Saudi-style spicy injected broast, burgers, wraps, wings and deals — hot to your door. Pay cash on delivery.</p>
           {closed ? <ClosedNotice message={orders.message} /> : <OpenNotice hours={orders.hours} />}
           <SocialRow links={orders.social} />
@@ -103,7 +104,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
         <section className="mx-auto max-w-6xl px-4 pt-10">
           <h2 className="text-2xl font-black">Deals</h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {deals.map((d) => <ItemCard key={d.id} closed={closed} item={d} qty={qtyOf(d)} onChange={(n) => change(`${d.id}|`, n)} onAdd={() => (d.groups.length ? setPick(d) : add(d, []))} />)}
+            {deals.map((d) => <ItemCard key={d.id} badge={badgeOf(d.id, popular)} closed={closed} item={d} qty={qtyOf(d)} onChange={(n) => change(`${d.id}|`, n)} onAdd={() => (d.groups.length ? setPick(d) : add(d, []))} />)}
           </div>
         </section>
       )}
@@ -118,7 +119,7 @@ export function SiteHome({ menu, orders, delivery }: { menu: PublicMenu; orders:
           <div key={c.id} className="pt-8">
             <h2 className="text-2xl font-black">{c.name}</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {menu.items.filter((i) => i.categoryId === c.id).map((i) => <ItemCard key={i.id} closed={closed} item={i} qty={qtyOf(i)} onChange={(n) => change(`${i.id}|`, n)} onAdd={() => (i.groups.length ? setPick(i) : add(i, []))} />)}
+              {menu.items.filter((i) => i.categoryId === c.id).map((i) => <ItemCard key={i.id} badge={badgeOf(i.id, popular)} closed={closed} item={i} qty={qtyOf(i)} onChange={(n) => change(`${i.id}|`, n)} onAdd={() => (i.groups.length ? setPick(i) : add(i, []))} />)}
             </div>
           </div>
         ))}
@@ -220,9 +221,7 @@ function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed:
   return (
     <>
       <Promo id="broast-title" eyebrow="Our speciality" title="Spicy Injected Broast" text="Saudi style: the spice is injected right into the meat, so it is juicy inside and crispy outside." rows={sizes(/injected broast/i)} closed={closed}>
-        <div className="flex items-center justify-center bg-white p-4">
-          <img src="/site/injected-broast.jpg" alt="A piece of crispy injected broast" width={736} height={736} loading="lazy" className="max-h-[440px] w-full object-contain" />
-        </div>
+        <img src="/site/quarter-broast.jpg" alt="CRSP quarter spicy injected broast with fries" width={1100} height={1078} loading="lazy" className="h-80 w-full object-cover lg:h-[480px]" />
       </Promo>
       <Promo id="beef-title" eyebrow="Smash burger" title="Beef Oklahoma" text="Smashed beef with caramelised onions and melted cheese. Make it double." rows={beefRows} closed={closed}>
         <div className="flex items-center justify-center bg-[#450406]">
@@ -243,6 +242,86 @@ function Promos({ items, closed, onAdd, onAddWith }: { items: PosItem[]; closed:
   );
 }
 /* eslint-enable @next/next/no-img-element */
+
+const badgeOf = (id: string, popular: string[]) => (popular[0] === id ? "Best seller" : popular.includes(id) ? "Popular" : null);
+const Badge = ({ text, className = "" }: { text: string; className?: string }) => (
+  <span className={`inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-black uppercase tracking-wide ${text === "Best seller" ? "bg-amber-400 text-zinc-900" : "bg-[#d62828] text-white"} ${className}`}>
+    <Flame size={12} />{text}
+  </span>
+);
+
+/** Photos we have, matched by dish name; the banner shows only dishes that really sell and have a picture. */
+const BANNER_PHOTOS: { match: RegExp; src: string; contain?: boolean; line: string }[] = [
+  { match: /injected broast/i, src: "/site/quarter-broast.jpg", line: "Saudi style spicy broast, juicy inside and crispy outside" },
+  { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", line: "Crispy outside, juicy inside" },
+  { match: /buffalo wings/i, src: "/site/hot-buffalo-wings.jpg", line: "Hot buffalo sauce and chilli flakes" },
+  { match: /oklahoma/i, src: "/site/beef-oklahoma.jpg", line: "Smashed beef, melted cheese and onions" },
+];
+type Slide = { item: PosItem; src: string; contain: boolean; line: string; badge: string | null };
+
+function bannerSlides(items: PosItem[], popular: string[]): Slide[] {
+  const slideFor = (item: PosItem): Slide | null => {
+    const deal = dealImage(item.name);
+    if (deal) return { item, src: deal, contain: true, line: item.description ?? "", badge: badgeOf(item.id, popular) };
+    const p = BANNER_PHOTOS.find((x) => x.match.test(item.name));
+    return p ? { item, src: p.src, contain: !!p.contain, line: p.line, badge: badgeOf(item.id, popular) } : null;
+  };
+  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available);
+  const deals = ranked.filter((i) => dealImage(i.name));
+  const slides = [...deals, ...ranked.filter((i) => !dealImage(i.name))].map(slideFor).filter((x): x is Slide => !!x);
+  // with little sales history, fill up from the photos so the banner is never empty
+  for (const i of items.filter((x) => x.available)) { if (slides.length >= 4) break; const sl = slideFor(i); if (sl && !slides.some((x) => x.src === sl.src)) slides.push(sl); }
+  return slides.filter((x, n) => slides.findIndex((y) => y.src === x.src) === n).slice(0, 5);
+}
+
+/** Swipeable promotional banner; moves on by itself unless the visitor is touching it or prefers no motion. */
+function BannerSlider({ slides, closed, onAdd }: { slides: Slide[]; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const paused = useRef(false);
+  const [at, setAt] = useState(0);
+  const go = (n: number) => { const el = track.current; if (el) el.scrollTo({ left: ((n + slides.length) % slides.length) * el.clientWidth, behavior: "smooth" }); };
+  useEffect(() => {
+    if (slides.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setInterval(() => {
+      const el = track.current;
+      if (!el || paused.current || document.hidden) return;
+      el.scrollTo({ left: ((Math.round(el.scrollLeft / el.clientWidth) + 1) % slides.length) * el.clientWidth, behavior: "smooth" });
+    }, 5000);
+    return () => clearInterval(t);
+  }, [slides.length]);
+  if (!slides.length) return null;
+  return (
+    <section aria-label="Popular right now" className="relative text-left" onPointerEnter={() => { paused.current = true; }} onPointerLeave={() => { paused.current = false; }}
+      onTouchStart={() => { paused.current = true; }} onTouchEnd={() => { setTimeout(() => { paused.current = false; }, 4000); }}>
+      <div ref={track} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))} className="flex snap-x snap-mandatory overflow-x-auto rounded-3xl bg-zinc-950 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {slides.map((sl, n) => (
+          <article key={sl.item.id} className="grid w-full shrink-0 snap-start grid-cols-1 text-white sm:grid-cols-[1.2fr_1fr]">
+            <div className={`relative h-52 sm:h-[360px] ${sl.contain ? "bg-white" : "bg-zinc-900"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={sl.src} alt={sl.item.name} loading={n === 0 ? "eager" : "lazy"} className={`absolute inset-0 h-full w-full ${sl.contain ? "object-contain p-2" : "object-cover"}`} />
+            </div>
+            <div className="flex flex-col justify-center gap-2 p-5 pb-10 sm:p-8">
+              {sl.badge && <Badge text={sl.badge} />}
+              <h2 className="text-2xl font-black leading-tight sm:text-4xl">{sl.item.name}</h2>
+              {sl.line && <p className="line-clamp-2 text-sm text-zinc-300 sm:text-base">{sl.line}</p>}
+              <p className="text-2xl font-black text-amber-300 sm:text-3xl">{formatPKR(sl.item.price)}</p>
+              {!closed && <button onClick={() => onAdd(sl.item)} className="btn-shine mt-1 h-12 w-full rounded-full bg-[#d62828] px-6 font-bold sm:w-fit">Add to basket</button>}
+            </div>
+          </article>
+        ))}
+      </div>
+      {slides.length > 1 && (
+        <>
+          <button onClick={() => go(at - 1)} aria-label="Previous" className="absolute left-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-[180px] sm:flex"><ChevronLeft size={20} /></button>
+          <button onClick={() => go(at + 1)} aria-label="Next" className="absolute right-2 top-[104px] hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-zinc-900 shadow sm:top-[180px] sm:flex"><ChevronRight size={20} /></button>
+          <div className="absolute inset-x-0 bottom-3 flex justify-center gap-1.5">
+            {slides.map((sl, n) => <button key={sl.item.id} onClick={() => go(n)} aria-label={`Show ${sl.item.name}`} className={`h-2 rounded-full transition-all ${n === at ? "w-6 bg-[#d62828]" : "w-2 bg-zinc-400/70"}`} />)}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
 
 const SOCIAL_ICON: Record<SocialKey, React.ReactNode> = {
   instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="0.6" fill="currentColor" /></>,
@@ -304,7 +383,7 @@ function Overlay({ children, onClose }: { children: React.ReactNode; onClose: ()
   );
 }
 
-function ItemCard({ item, qty, closed, onAdd, onChange }: { item: PosItem; qty: number; closed: boolean; onAdd: () => void; onChange: (d: number) => void }) {
+function ItemCard({ item, qty, closed, onAdd, onChange, badge }: { badge: string | null; item: PosItem; qty: number; closed: boolean; onAdd: () => void; onChange: (d: number) => void }) {
   const img = imageOf(item);
   const isDeal = !!dealImage(item.name);
   const simple = item.groups.length === 0;
@@ -318,7 +397,8 @@ function ItemCard({ item, qty, closed, onAdd, onChange }: { item: PosItem; qty: 
     <button onClick={onAdd} className="btn-shine h-10 shrink-0 whitespace-nowrap rounded-full bg-[#d62828] px-4 text-sm font-bold text-white active:scale-95">{isDeal ? "Add to basket" : "Add"}</button>
   );
   return isDeal && img ? (
-    <div className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+    <div className="relative flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
+      {badge && <Badge text={badge} className="absolute right-3 top-3" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={img} alt={item.name} loading="lazy" className="aspect-[2/1] w-full bg-white object-contain" />
       <div className="flex items-end justify-between gap-3 p-4 pt-1">
@@ -333,6 +413,7 @@ function ItemCard({ item, qty, closed, onAdd, onChange }: { item: PosItem; qty: 
         <img src={img} alt="" loading="lazy" width={96} height={96} className="h-24 w-24 shrink-0 object-contain" />
       )}
       <div className="min-w-0 flex-1">
+        {badge && <Badge text={badge} className="mb-1" />}
         <p className="font-bold leading-tight">{item.name}</p>
         {item.description && <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{item.description}</p>}
         <div className="mt-2 flex items-center justify-between gap-2"><p className="font-black text-[#d62828]">{formatPKR(item.price)}</p>{control}</div>

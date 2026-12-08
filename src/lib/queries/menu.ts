@@ -1,7 +1,7 @@
 import { cached } from "@/lib/realtime/menu-cache";
 import { openingOfferBps } from "@/lib/domain/opening-offer";
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, gte, ne, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { Nutrition } from "@/lib/domain/nutrition";
@@ -149,4 +149,23 @@ export async function websiteOrderStatus(): Promise<{ open: boolean; message: st
   const [b] = await db.select().from(s.business).limit(1);
   const st = (b?.settings ?? {}) as { websiteOrdersOpen?: boolean; websiteClosedMessage?: string; websiteHours?: string; websiteSocial?: SocialLinks };
   return { open: st.websiteOrdersOpen === true, message: st.websiteClosedMessage?.trim() || DEFAULT_CLOSED_MESSAGE, hours: st.websiteHours?.trim() || DEFAULT_HOURS, social: st.websiteSocial ?? {} };
+}
+
+/**
+ * What really sells (last 30 days), best first: the top 8 dishes (drinks and add-ons do not count) plus the top 2 deals.
+ * Recounted at most every 10 minutes; the website never shows the numbers, only the "Popular" badges.
+ */
+let popularCache: { at: number; ids: string[] } | null = null;
+export async function popularItemIds(): Promise<string[]> {
+  if (popularCache && Date.now() - popularCache.at < 10 * 60_000) return popularCache.ids;
+  const db = await getDb();
+  const rows = await db.select({ id: s.orderItems.itemId, cat: s.categories.name, qty: sql<number>`sum(${s.orderItems.quantity})::int` }).from(s.orderItems)
+    .innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId)).innerJoin(s.menuItems, eq(s.menuItems.id, s.orderItems.itemId)).innerJoin(s.categories, eq(s.categories.id, s.menuItems.categoryId))
+    .where(and(eq(s.orderItems.isVoided, false), ne(s.orders.status, "voided"), gte(s.orders.createdAt, new Date(Date.now() - 30 * 86_400_000))))
+    .groupBy(s.orderItems.itemId, s.categories.name).orderBy(sql`sum(${s.orderItems.quantity}) desc`);
+  const dishes = rows.filter((r) => !["Deals", "Beverages", "Extras"].includes(r.cat)).slice(0, 8);
+  const deals = rows.filter((r) => r.cat === "Deals").slice(0, 2);
+  const ids = [...dishes, ...deals].sort((a, b) => b.qty - a.qty).map((r) => r.id);
+  popularCache = { at: Date.now(), ids };
+  return ids;
 }
