@@ -12,6 +12,8 @@ import { deliveryChargeFor } from "@/lib/domain/delivery";
 import { markNoDiscount } from "@/lib/domain/discount-scope";
 import { openingOfferBps, OPENING_OFFER } from "@/lib/domain/opening-offer";
 import { placeWebsiteOrder } from "@/lib/actions/orders";
+import { trackWebsiteOrder, uploadPaymentProof, type TrackedOrder } from "@/lib/actions/website-payment";
+import { PAY_ACCOUNTS, type PayAccount } from "@/lib/domain/pay-accounts";
 import { lookupWebsitePhone } from "@/lib/actions/website-lookup";
 import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
 import type { PublicMenu, PosItem } from "@/lib/queries/menu";
@@ -31,7 +33,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
   const [pick, setPick] = useState<PosItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
-  const [done, setDone] = useState<null | { orderNo: string; total: number }>(null);
+  const [done, setDone] = useState<null | { orderNo: string; total: number; id?: string; paidWith?: string }>(null);
 
   useEffect(() => { try { const raw = localStorage.getItem("crsp.site.cart"); if (raw) setLines(JSON.parse(raw)); } catch { /* private mode */ } }, []);
   useEffect(() => { try { localStorage.setItem("crsp.site.cart", JSON.stringify(lines)); } catch { /* private mode */ } }, [lines]);
@@ -172,6 +174,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
         </div>
       )}
       {checkout && <Checkout lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
+      {!done && <PendingOrderBar />}
       {done && (
         <Overlay onClose={() => setDone(null)}>
           <div className="p-8 text-center">
@@ -179,7 +182,9 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             <img src="/site/thankyou.png" alt="Thank you" width={420} height={358} className="mx-auto h-auto w-full max-w-sm object-contain" />
             <h2 className="mt-4 text-2xl font-black">Order #{done.orderNo} received!</h2>
             <p className="mt-2 text-zinc-600">Our kitchen will confirm your order shortly and call or WhatsApp you. Please keep your phone nearby.</p>
-            <p className="mt-4 text-lg font-bold">Pay {formatPKR(done.total)} cash on delivery</p>
+            {done.paidWith && done.id
+              ? <div className="mt-4"><p className="text-lg font-bold">{formatPKR(done.total)} paid by {done.paidWith}</p><PaymentStatus id={done.id} /></div>
+              : <p className="mt-4 text-lg font-bold">Pay {formatPKR(done.total)} cash on delivery</p>}
             <a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-amber-300 bg-amber-50 font-bold text-amber-800"><Star size={18} fill="currentColor" />Rate us on Google</a>
             <button onClick={() => setDone(null)} className="mt-3 h-12 w-full rounded-full bg-zinc-900 font-bold text-white">Done</button>
           </div>
@@ -591,7 +596,12 @@ function PickModal({ item, onClose, onAdd }: { item: PosItem; onClose: () => voi
   );
 }
 
-function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number }) => void }) {
+function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number; id?: string; paidWith?: string }) => void }) {
+  // How the customer pays: cash on delivery (as always) or sending the money first (Easypaisa …), which staff check before accepting.
+  const [payWith, setPayWith] = useState<"cod" | PayAccount["key"]>("cod");
+  const [payRef, setPayRef] = useState("");
+  const [proof, setProof] = useState<{ url?: string; preview?: string; busy?: boolean; error?: string }>({});
+  const acct = PAY_ACCOUNTS.find((a) => a.key === payWith) ?? null;
   const [f, setF] = useState({ name: "", phone: "", whatsapp: "", address: "", note: "", company: "" });
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [locMsg, setLocMsg] = useState("");
@@ -654,12 +664,14 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
     setBusy(true); setErr("");
     const r = await placeWebsiteOrder({
       clientId, name: f.name, phone: f.phone, whatsapp: f.whatsapp || undefined, address: f.address, note: f.note || undefined, company: f.company || undefined,
+      payWith, payRef: acct ? payRef : undefined, payProof: acct ? proof.url : undefined,
       lat: loc?.lat, lng: loc?.lng, lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.qty, modifierIds: l.mods.map((m) => m.id) })),
     });
     setBusy(false);
     if (!r.ok) return setErr(r.error);
     try { localStorage.setItem("crsp.site.profile", JSON.stringify({ phone: f.phone.replace(/\D/g, "").slice(-10), name: f.name, whatsapp: f.whatsapp, address: f.address, lat: loc?.lat, lng: loc?.lng })); } catch { /* private mode */ }
-    onDone({ orderNo: r.orderNo, total: r.total });
+    if (acct) try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: clientId, orderNo: r.orderNo, at: Date.now() })); } catch { /* private mode */ }
+    onDone({ orderNo: r.orderNo, total: r.total, id: clientId, paidWith: acct?.label });
   };
   const input = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 outline-none focus:border-[#d62828]";
   return (
@@ -688,11 +700,142 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
           <textarea className={`${input} h-24 py-2`} placeholder="Full delivery address (street, house no., landmark)" value={f.address} onChange={(e) => set("address", e.target.value)} required maxLength={300} />
           <input className={input} placeholder="Note for the kitchen (optional)" value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={200} />
           <input tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.company} onChange={(e) => set("company", e.target.value)} />
+          <PaymentChoice amount={grandTotal} payWith={payWith} setPayWith={setPayWith} payRef={payRef} setPayRef={setPayRef} proof={proof} setProof={setProof} />
           {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{err}</p>}
-          <button disabled={busy || outside || !loc} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
-          <p className="text-center text-xs text-zinc-500">The final amount is confirmed by our kitchen.</p>
+          <button disabled={busy || outside || !loc || !!proof.busy} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : acct ? `Place order · ${formatPKR(grandTotal)} paid by ${acct.label}` : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
+          <p className="text-center text-xs text-zinc-500">{acct ? "Your order is confirmed as soon as we have checked your payment." : "The final amount is confirmed by our kitchen."}</p>
         </div>
       </form>
     </Overlay>
+  );
+}
+
+const PENDING_KEY = "crsp.site.paidOrder";
+
+/** Cash on delivery, or pay first by Easypaisa (QR / number / Till ID) and send the transaction ID + screenshot. */
+function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, setProof }: {
+  amount: number; payWith: string; setPayWith: (k: "cod" | PayAccount["key"]) => void; payRef: string; setPayRef: (v: string) => void;
+  proof: { url?: string; preview?: string; busy?: boolean; error?: string }; setProof: (p: { url?: string; preview?: string; busy?: boolean; error?: string }) => void;
+}) {
+  const acct = PAY_ACCOUNTS.find((a) => a.key === payWith) ?? null;
+  const [copied, setCopied] = useState("");
+  const copy = (v: string) => { void navigator.clipboard?.writeText(v.replace(/\s/g, "")).then(() => { setCopied(v); setTimeout(() => setCopied(""), 1500); }); };
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setProof({ busy: true, preview: URL.createObjectURL(file) });
+    try {
+      const fd = new FormData();
+      fd.append("file", await shrinkImage(file), "payment.jpg");
+      const r = await uploadPaymentProof(fd);
+      setProof(r.ok ? { url: r.url, preview: URL.createObjectURL(file) } : { error: r.error });
+    } catch { setProof({ error: "Could not send the screenshot. You can still place the order with the transaction ID." }); }
+  };
+  const option = (key: "cod" | PayAccount["key"], label: React.ReactNode) => (
+    <button type="button" onClick={() => setPayWith(key)} aria-pressed={payWith === key}
+      className={`flex h-14 items-center justify-center gap-2 rounded-xl border-2 px-2 text-sm font-bold ${payWith === key ? "border-[#d62828] bg-red-50 text-zinc-900" : "border-zinc-200 bg-white text-zinc-700"}`}>{label}</button>
+  );
+  return (
+    <div className="space-y-3 rounded-2xl border border-zinc-200 p-3">
+      <p className="font-bold">How will you pay?</p>
+      <div className="grid grid-cols-2 gap-2">
+        {option("cod", "Cash on delivery")}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {PAY_ACCOUNTS.map((a) => <span key={a.key} className="contents">{option(a.key, <><img src={a.logo} alt="" width={24} height={24} className="h-6 w-6" />{a.label}</>)}</span>)}
+      </div>
+      {acct && (
+        <div className="space-y-3 rounded-xl bg-zinc-50 p-3 text-sm">
+          <p className="text-base font-bold">1. Send {formatPKR(amount)} to:</p>
+          {acct.qr && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={acct.qr} alt={`${acct.label} QR code`} width={208} height={208} className="mx-auto h-52 w-52 rounded-lg bg-white" />
+          )}
+          <dl className="space-y-1.5">
+            {[[acct.numberLabel, acct.number], ...(acct.tillId ? [["Till ID", acct.tillId]] : []), ...(acct.iban ? [["IBAN", acct.iban]] : [])].map(([k, v]) => (
+              <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
+                <div><dt className="text-xs text-zinc-500">{k}</dt><dd className="font-mono text-base font-bold">{v}</dd></div>
+                <button type="button" onClick={() => copy(v)} className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-bold">{copied === v ? "Copied" : "Copy"}</button>
+              </div>
+            ))}
+            <div className="rounded-lg bg-white px-3 py-2"><dt className="text-xs text-zinc-500">Account name</dt><dd className="font-bold">{acct.title}</dd></div>
+          </dl>
+          <p className="text-base font-bold">2. Tell us the payment</p>
+          <input className="h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 font-mono outline-none focus:border-[#d62828]" placeholder={acct.refLabel}
+            value={payRef} onChange={(e) => setPayRef(e.target.value)} required inputMode="numeric" maxLength={40} />
+          <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-zinc-300 bg-white p-2 font-semibold text-zinc-700">
+            <input type="file" accept="image/*" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
+            {proof.preview
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={proof.preview} alt="Your payment screenshot" className="h-16 w-12 rounded object-cover" />
+              : <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-zinc-100 text-xl">📎</span>}
+            <span>{proof.busy ? "Sending the screenshot…" : proof.url ? "Screenshot added ✓ (tap to change)" : "Add the payment screenshot"}</span>
+          </label>
+          {proof.error && <p className="text-sm font-semibold text-red-700">{proof.error}</p>}
+          <p className="text-xs text-zinc-500">We check the payment and then confirm your order. If it does not arrive, the order is not sent.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Phone photos are large: send a smaller JPEG (the text in the screenshot stays readable). */
+async function shrinkImage(file: File): Promise<Blob> {
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+    c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no blob"))), "image/jpeg", 0.85));
+  } catch { return file; }
+}
+
+const STATUS_TEXT: Record<TrackedOrder["payment"], [string, string]> = {
+  cod: ["Waiting for the kitchen", "bg-amber-50 text-amber-800"],
+  checking: ["Payment being checked: your order is pending", "bg-amber-50 text-amber-800"],
+  confirmed: ["Payment received: your order is confirmed and being prepared", "bg-emerald-50 text-emerald-800"],
+  rejected: ["We could not confirm this payment. Please call or WhatsApp us.", "bg-red-50 text-red-700"],
+};
+
+/** Live state of a paid-first order: checked every 20 s while it is waiting (only while this is on screen). */
+function PaymentStatus({ id, onFinal }: { id: string; onFinal?: (o: TrackedOrder) => void }) {
+  const [o, setO] = useState<TrackedOrder | null>(null);
+  useEffect(() => {
+    let stop = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      if (document.visibilityState === "visible") {
+        const r = await trackWebsiteOrder(id).catch(() => null);
+        if (stop) return;
+        if (r) { setO(r); if (r.payment === "confirmed" || r.payment === "rejected") { onFinal?.(r); return; } }
+      }
+      timer = setTimeout(tick, 20_000);
+    };
+    void tick();
+    return () => { stop = true; if (timer) clearTimeout(timer); };
+  }, [id, onFinal]);
+  const [text, tone] = STATUS_TEXT[o?.payment ?? "checking"];
+  return <p className={`mt-2 rounded-xl px-3 py-2 text-sm font-bold ${tone}`}>{text}</p>;
+}
+
+/** Coming back to the site after paying: the order's state stays visible at the top until it is decided (or 12 hours pass). */
+function PendingOrderBar() {
+  const [p, setP] = useState<{ id: string; orderNo: string; at: number } | null>(null);
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as { id: string; orderNo: string; at: number } | null;
+      if (v && Date.now() - v.at < 12 * 3600_000) setP(v); else localStorage.removeItem(PENDING_KEY);
+    } catch { /* private mode */ }
+  }, []);
+  const final = useMemo(() => () => { try { localStorage.removeItem(PENDING_KEY); } catch { /* private mode */ } }, []);
+  if (!p || closed) return null;
+  return (
+    <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-bold">Your order #{p.orderNo}</p>
+        <button onClick={() => setClosed(true)} aria-label="Close" className="rounded-full p-1 hover:bg-zinc-100"><X size={18} /></button>
+      </div>
+      <PaymentStatus id={p.id} onFinal={final} />
+    </div>
   );
 }

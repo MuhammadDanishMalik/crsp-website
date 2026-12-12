@@ -1,6 +1,6 @@
 "use server";
 
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
@@ -58,7 +58,7 @@ export async function updateDelivery(deliveryId: string, action: "picked" | "del
       const collected = d.cashToCollect > 0 ? z.number().int().min(0).parse(opts.cashCollectedPaisa ?? d.cashToCollect) : 0;
       await db.transaction(async (tx) => {
         await tx.update(s.deliveries).set({ status: "delivered", deliveredAt: now, cashCollected: collected, pickedAt: d.pickedAt ?? now }).where(eq(s.deliveries.id, d.id));
-        await tx.update(s.orders).set({ status: "completed", completedAt: now, amountPaid: collected, updatedAt: now }).where(eq(s.orders.id, d.orderId));
+        await tx.update(s.orders).set({ status: "completed", completedAt: now, amountPaid: sql`${s.orders.amountPaid} + ${collected}`, updatedAt: now }).where(eq(s.orders.id, d.orderId)); // + what was paid before delivery (Easypaisa)
         if (d.cashToCollect > 0) await tx.update(s.payments).set({ status: "confirmed", confirmedAt: now, amount: collected, tendered: collected }).where(and(eq(s.payments.orderId, d.orderId), eq(s.payments.status, "pending")));
       });
     }

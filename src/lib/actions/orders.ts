@@ -25,6 +25,7 @@ import { sadqaFor } from "@/lib/domain/sadqa";
 import { getProvider, manualProvider } from "@/lib/adapters/payments";
 import { maxRedeemablePoints, pointsEarned, redeemValue } from "@/lib/domain/loyalty";
 import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
+import { payAccount } from "@/lib/domain/pay-accounts";
 
 /** CR + 4 digits (CR0001–CR0999 first, so numbers stay small and start with 0; widens only if a day runs out). */
 function randomOrderNo(used: Set<string>): string {
@@ -55,7 +56,9 @@ export async function createOrder(raw: unknown): Promise<Ok | Err> {
 }
 class OrderError extends Error {}
 
-type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string; deliveryExtra?: number };
+type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string; deliveryExtra?: number;
+  /** paid before delivery (Easypaisa / bank): waits as "pending verification" until staff check it and accept the order */
+  prepaid?: { method: "easypaisa" | "bank_transfer"; ref: string; proof?: string } };
 
 async function createOrderInner(raw: unknown, ctx?: { session: Session; website: WebsiteMeta }): Promise<Ok> {
   const session = ctx?.session ?? (await requirePermission("order.create"));
@@ -299,7 +302,10 @@ async function createOrderInner(raw: unknown, ctx?: { session: Session; website:
     }
     if (cod) {
       // Not money in the till yet: it becomes a cash sale when the rider hands it over (see delivery settlement).
-      await tx.insert(s.payments).values({ orderId: input.clientId, branchId: session.branchId, method: "cash", status: "pending", amount: totals.total, provider: "cod", createdBy: session.staffId });
+      const pre = website?.prepaid;
+      await tx.insert(s.payments).values(pre
+        ? { orderId: input.clientId, branchId: session.branchId, method: pre.method, status: "pending_verification", amount: totals.total, provider: "website", referenceNo: pre.ref, providerRef: pre.proof, createdBy: session.staffId }
+        : { orderId: input.clientId, branchId: session.branchId, method: "cash", status: "pending", amount: totals.total, provider: "cod", createdBy: session.staffId });
     }
     if (customerId && loyalty) {
       const earned = pointsEarned(totals.total, loyalty);
@@ -360,6 +366,9 @@ const websiteOrderSchema = z.object({
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
   note: z.string().trim().max(200).optional(),
+  payWith: z.string().max(20).default("cod"), // "cod" or a key of PAY_ACCOUNTS (paid before delivery)
+  payRef: z.string().trim().max(40).optional(),
+  payProof: z.string().regex(/^\/api\/uploads\/[0-9a-f-]{36}\.(jpg|png|webp)$/).optional(),
   lines: z.array(z.object({ itemId: z.string().uuid(), quantity: z.number().int().min(1).max(20), modifierIds: z.array(z.string().uuid()).max(30), note: z.string().max(200).optional() })).min(1).max(40),
   company: z.string().max(0).optional(), // honeypot: real visitors leave it empty
 });
@@ -401,10 +410,15 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.extraPerKm);
     if (quote.zone === "outside") return { ok: false, error: `Sorry, you are about ${quote.km} km away. We deliver up to ${MAX_RADIUS_KM} km from the shop.` };
     const loc = `https://www.google.com/maps?q=${v.lat},${v.lng}`;
+    const acct = v.payWith === "cod" ? null : payAccount(v.payWith);
+    if (v.payWith !== "cod" && !acct) return { ok: false, error: "Choose how you will pay" };
+    if (acct && (!v.payRef || v.payRef.replace(/\s/g, "").length < 6)) return { ok: false, error: `Enter the ${acct.refLabel}` };
+    const prepaid = acct ? { method: acct.method, ref: v.payRef!.replace(/\s/g, ""), proof: v.payProof } : undefined;
+    const payNote = acct ? `PAID BY ${acct.label.toUpperCase()} · TID ${prepaid!.ref}${v.payProof ? " · screenshot sent" : ""} · CHECK BEFORE ACCEPTING` : "";
     return await createOrderInner({
       clientId: v.clientId, type: "delivery", customerPhone: phone, customerName: v.name, deliveryAddress: v.address,
       lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
-    }, { session, website: { whatsapp, lat: v.lat, lng: v.lng, locationText: loc, note: [`${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra } });
+    }, { session, website: { whatsapp, lat: v.lat, lng: v.lng, locationText: loc, note: [payNote, `${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra, prepaid } });
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Please check your details" };
     if (e instanceof OrderError || e instanceof PermissionError) return { ok: false, error: e.message };

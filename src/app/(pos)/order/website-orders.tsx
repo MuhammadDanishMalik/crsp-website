@@ -77,6 +77,16 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                   {o.pickup ? <p className="font-bold">Picks up at the counter · pays here</p> : <p className="flex items-start gap-1.5"><MapPin size={16} className="mt-0.5 shrink-0" />{o.address || "Address not saved"}</p>}
                   {o.mapsUrl && <a href={o.mapsUrl} target="_blank" rel="noreferrer" className="inline-block font-semibold text-brand underline">Open customer location on map</a>}
                   {o.note && <p className="text-muted">Note: {o.note}</p>}
+                  {o.prepaid && (
+                    <div className={cn("rounded-xl border-2 p-3", o.prepaid.confirmed ? "border-success/50 bg-success/10" : "border-warn bg-warn/10")}>
+                      <p className="text-base font-black">{o.prepaid.confirmed ? `PAID BY ${o.prepaid.method.toUpperCase()} · checked` : `PAID BY ${o.prepaid.method.toUpperCase()}? Check before accepting`}</p>
+                      <p className="mt-1">Amount: <b>{formatPKR(o.total)}</b> · Transaction ID: <b className="select-all font-mono text-base">{o.prepaid.ref}</b></p>
+                      {o.prepaid.proofUrl
+                        ? <a href={o.prepaid.proofUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-brand underline">Open payment screenshot</a>
+                        : <p className="mt-1 text-muted">No screenshot sent: check the transaction ID in the Easypaisa app.</p>}
+                      {!o.prepaid.confirmed && <p className="mt-1 text-xs text-muted">The rider collects no cash for this order once you accept it.</p>}
+                    </div>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-2">
                     <a href={`tel:${o.phone}`} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-surface font-semibold"><Phone size={18} />Call {o.phone}</a>
                     <a href={`https://wa.me/${phoneForWa(o.whatsapp)}?text=${encodeURIComponent(`Assalam o Alaikum ${o.customerName || ""}, CRSP se aap ka website order #${o.orderNo} mila hai.`)}`} target="_blank" rel="noreferrer"
@@ -85,8 +95,8 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                 </div>
                 {o.state === "new" && (
                   <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
-                    <Button variant="success" size="lg" disabled={busy} onClick={() => decide(o.orderId, "accept")}>Accept order</Button>
-                    <Button variant="danger" size="lg" disabled={busy} onClick={() => { if (confirm(`Reject website order #${o.orderNo}?`)) decide(o.orderId, "reject"); }}>Reject</Button>
+                    <Button variant="success" size="lg" disabled={busy} onClick={() => { if (!o.prepaid || confirm(`Did ${formatPKR(o.total)} arrive in ${o.prepaid.method} with transaction ID ${o.prepaid.ref}?`)) decide(o.orderId, "accept"); }}>{o.prepaid ? "Payment received · Accept order" : "Accept order"}</Button>
+                    <Button variant="danger" size="lg" disabled={busy} onClick={() => { if (confirm(o.prepaid ? `Reject website order #${o.orderNo}? If the customer's money did arrive, send it back to them.` : `Reject website order #${o.orderNo}?`)) decide(o.orderId, "reject"); }}>Reject</Button>
                   </div>
                 )}
                 {o.state === "accepted" && (

@@ -131,6 +131,9 @@ function formatTimeAgo(isoString: string): string {
   return `${hours}h ${mins % 60}m ago`;
 }
 
+/** Phone digits in the local form (0300…), so any way of typing a number finds the order. */
+const localPhone = (v: string) => { const d = v.replace(/\D/g, ""); return d.startsWith("92") ? `0${d.slice(2)}` : d.length === 10 && d.startsWith("3") ? `0${d}` : d; };
+
 export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -313,7 +316,8 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
           const q = query.toLowerCase().trim();
           const matchesNo = o.no.toLowerCase().includes(q);
           const matchesTable = o.table ? `t${o.table}`.toLowerCase().includes(q) : false;
-          const matchesCust = (o.customerName && o.customerName.toLowerCase().includes(q)) || (o.customerPhone && o.customerPhone.includes(q));
+          const qPhone = localPhone(q); // "0300 123", "+92300123…", "300123…" all find 0300123…
+          const matchesCust = (o.customerName && o.customerName.toLowerCase().includes(q)) || (!!o.customerPhone && qPhone.length >= 4 && localPhone(o.customerPhone).includes(qPhone));
           const matchesMethod = o.methods.some((m) => m.toLowerCase().includes(q));
           const matchesItem = o.items.some((i) => i.name.toLowerCase().includes(q));
           if (!matchesNo && !matchesTable && !matchesCust && !matchesMethod && !matchesItem) return false;
@@ -856,6 +860,11 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
                         {o.customerName && (
                           <span className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 text-[11px] text-muted">
                             <User size={11} /> {o.customerName}
+                          </span>
+                        )}
+                        {o.customerPhone && (
+                          <span className="flex items-center gap-1 rounded-md bg-surface-2 px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+                            <Phone size={11} /> {o.customerPhone}
                           </span>
                         )}
                         {o.methods.map((m) => (
