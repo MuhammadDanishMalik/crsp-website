@@ -8,10 +8,10 @@ export const revalidate = 0; // Dynamic for real-time menu availability
 
 /** The public website is the shop's own page, not the till: its own name in the browser tab, Google and link previews. */
 export const metadata: Metadata = {
-  title: "CRSP | Saudi Style Injected Broast, Burgers & Wings · Watta Khail Chowk, Mianwali",
+  title: "CRSP Official Website",
   description: "Order CRSP online: Saudi style injected broast, smash burgers, wraps and wings. Order ahead for pickup or get delivery in Mianwali.",
   applicationName: "CRSP",
-  openGraph: { title: "CRSP · Watta Khail Chowk, Mianwali", description: "Saudi style injected broast, burgers, wraps and wings. Order ahead, skip the wait.", siteName: "CRSP", type: "website", url: "https://www.crspofficial.com", images: ["/site/hero-broast.jpg"] },
+  openGraph: { title: "CRSP Official Website", description: "Saudi style injected broast, burgers, wraps and wings. Order ahead, skip the wait.", siteName: "CRSP", type: "website", url: "https://www.crspofficial.com", images: ["/site/hero-broast.jpg"] },
   appleWebApp: { title: "CRSP" },
   manifest: "/site.webmanifest", // the till keeps "CRSP POS"
   robots: { index: true, follow: true },
@@ -47,7 +47,7 @@ export default async function HomePage(props: {
 }
 
 const SITE_JSON_LD = [
-  { "@context": "https://schema.org", "@type": "WebSite", name: "CRSP", alternateName: ["CRSP Watta Khail Chowk", "CRSP Mianwali"], url: "https://www.crspofficial.com/" },
+  { "@context": "https://schema.org", "@type": "WebSite", name: "CRSP Official Website", alternateName: ["CRSP", "CRSP Official"], url: "https://www.crspofficial.com/" },
   {
     "@context": "https://schema.org", "@type": "Restaurant", name: "CRSP", url: "https://www.crspofficial.com/", telephone: "+92 309 0135353",
     servesCuisine: ["Fast food", "Broast", "Burgers"], priceRange: "Rs",
