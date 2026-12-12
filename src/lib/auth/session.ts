@@ -7,7 +7,7 @@ import { SignJWT, jwtVerify } from "jose";
 import { eq, and } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
-import type { Permission } from "@/lib/domain/permissions";
+import { MONEY_PERMS, type Permission } from "@/lib/domain/permissions";
 
 const secret = new TextEncoder().encode(runtimeEnv("SESSION_SECRET") ?? "dev-only-secret-change-me-please-32chars");
 const SESSION = "crsp_session";
@@ -119,6 +119,7 @@ async function readSession(claims: SessionClaims): Promise<Session | null> {
   if (!row || !row.staff.isActive) return null;
   const perms = await db.select({ p: s.rolePermissions.permission }).from(s.rolePermissions).where(eq(s.rolePermissions.roleId, row.role.id));
   const permissions = new Set(perms.map((x) => x.p as Permission));
+  if (!permissions.has("money.view")) for (const p of MONEY_PERMS) permissions.delete(p); // sales totals and salaries: only the money login
   let terminalName: string | null = null;
   let tid = claims.tid;
   if (tid) {

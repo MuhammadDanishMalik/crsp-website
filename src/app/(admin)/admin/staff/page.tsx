@@ -7,10 +7,16 @@ import { StaffManager } from "./staff-manager";
 export default async function StaffPage() {
   const session = await requireSession({ permission: "staff.view", kind: "admin" });
   const db = await getDb();
-  const [staff, roles, branches, links] = await Promise.all([
+  const [allStaff, allRoles, branches, links, moneyGrants] = await Promise.all([
     db.select().from(s.staff).orderBy(asc(s.staff.fullName)), db.select().from(s.roles).orderBy(asc(s.roles.createdAt)),
     db.select().from(s.branches).where(eq(s.branches.isActive, true)), db.select().from(s.staffBranches),
+    db.select({ roleId: s.rolePermissions.roleId }).from(s.rolePermissions).where(eq(s.rolePermissions.permission, "money.view")),
   ]);
+  // The money login is not shown to (or editable by) anyone who cannot see money.
+  const moneyRoles = new Set(moneyGrants.map((g) => g.roleId));
+  const seesMoney = session.can("money.view");
+  const roles = allRoles.filter((r) => seesMoney || !moneyRoles.has(r.id));
+  const staff = allStaff.filter((x) => seesMoney || !moneyRoles.has(x.roleId));
   const salary = session.can("staff.salary_view");
   return (
     <StaffManager

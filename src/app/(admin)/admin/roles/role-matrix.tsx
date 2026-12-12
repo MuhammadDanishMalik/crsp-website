@@ -32,7 +32,7 @@ export function RoleMatrix({ roles, groups }: { roles: Role[]; groups: Record<st
                   <tr key={k} className="border-t border-border">
                     <td className="p-3"><span className="font-medium">{label}</span> <span className="ml-1 font-mono text-xs text-muted">{k}</span></td>
                     {roles.map((r) => {
-                      const on = r.key === "owner" || r.granted.includes(k);
+                      const on = (r.key === "owner" && k !== "money.view") || r.granted.includes(k);
                       return <td key={r.id} className="p-2 text-center"><input type="checkbox" className="h-6 w-6 accent-[var(--brand)]" checked={on} disabled={r.key === "owner"} onChange={(e) => toggle(r, k, e.target.checked)} /></td>;
                     })}
                   </tr>

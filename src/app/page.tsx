@@ -1,9 +1,20 @@
+import type { Metadata } from "next";
 import { deliveryConfig, loadPublicMenu, websiteOrderStatus, popularItemIds } from "@/lib/queries/menu";
 import { SiteHome } from "@/components/site/site-home";
 import { redirect } from "next/navigation";
 import { getSession, getTerminalClaims } from "@/lib/auth/session";
 
 export const revalidate = 0; // Dynamic for real-time menu availability
+
+/** The public website is the shop's own page, not the till: its own name in the browser tab, Google and link previews. */
+export const metadata: Metadata = {
+  title: "CRSP | Saudi Style Injected Broast, Burgers & Wings · Watta Khail Chowk, Mianwali",
+  description: "Order CRSP online: Saudi style injected broast, smash burgers, wraps and wings. Order ahead for pickup or get delivery in Mianwali.",
+  applicationName: "CRSP",
+  openGraph: { title: "CRSP · Watta Khail Chowk, Mianwali", description: "Saudi style injected broast, burgers, wraps and wings. Order ahead, skip the wait.", siteName: "CRSP", type: "website", url: "https://www.crspofficial.com", images: ["/site/hero-broast.jpg"] },
+  appleWebApp: { title: "CRSP" },
+  manifest: "/site.webmanifest", // the till keeps "CRSP POS"
+};
 
 export default async function HomePage(props: {
   searchParams?: Promise<{ pos?: string; portal?: string }>;

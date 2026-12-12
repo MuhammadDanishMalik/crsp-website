@@ -99,7 +99,7 @@ export type ManageableOrder = {
 
 type Props = {
   orders: ManageableOrder[];
-  can: { void: boolean; refund: boolean; reprint: boolean };
+  can: { void: boolean; refund: boolean; reprint: boolean; /** sales totals (money login only) */ money?: boolean };
   reasons: { void: string[]; refund: string[] };
   context?: "pos" | "admin";
 };
@@ -138,7 +138,8 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "highest" | "lowest">("newest");
   const [showAnalytics, setShowAnalytics] = useState(true);
-  const [chartMetric, setChartMetric] = useState<"revenue" | "volume">("revenue");
+  const [metricChoice, setChartMetric] = useState<"revenue" | "volume">("revenue");
+  const chartMetric = can.money ? metricChoice : "volume"; // no sales totals without the money login
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [selectedOrder, setSelectedOrder] = useState<ManageableOrder | null>(null);
   const [action, setAction] = useState<null | { kind: "void" | "refund"; order: ManageableOrder }>(null);
@@ -429,6 +430,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
 
           {/* KPI Summary Ribbon */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {can.money && (
             <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-xs transition hover:border-brand/40">
               <div className="flex items-center justify-between text-muted">
                 <span className="text-xs font-semibold uppercase tracking-wider">Today&apos;s Revenue</span>
@@ -439,6 +441,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
               </p>
               <p className="mt-1 text-xs text-muted">Net after voids & refunds</p>
             </div>
+            )}
 
             <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-xs transition hover:border-brand/40">
               <div className="flex items-center justify-between text-muted">
@@ -464,6 +467,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
               </p>
             </div>
 
+            {can.money && (
             <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-xs transition hover:border-brand/40">
               <div className="flex items-center justify-between text-muted">
                 <span className="text-xs font-semibold uppercase tracking-wider">Avg Order Value</span>
@@ -474,6 +478,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
               </p>
               <p className="mt-1 text-xs text-muted">Per completed customer order</p>
             </div>
+            )}
           </div>
 
           {/* Interactive Modern Graphs Panel */}
@@ -491,10 +496,10 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
                   <div className="rounded-3xl border border-border bg-surface p-5 shadow-xs lg:col-span-2">
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <h2 className="text-base font-bold">Hourly Order Pacing & Revenue</h2>
+                        <h2 className="text-base font-bold">{can.money ? "Hourly Order Pacing & Revenue" : "Hourly Order Pacing"}</h2>
                         <p className="text-xs text-muted">Peak rush hours and cashflow trends today</p>
                       </div>
-                      <div className="flex rounded-xl border border-border bg-surface-2 p-1 text-xs">
+                      {can.money && <div className="flex rounded-xl border border-border bg-surface-2 p-1 text-xs">
                         <button
                           onClick={() => setChartMetric("revenue")}
                           className={cn(
@@ -513,7 +518,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
                         >
                           Order Count
                         </button>
-                      </div>
+                      </div>}
                     </div>
 
                     <div className="h-64 w-full">
@@ -551,9 +556,9 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
                               return (
                                 <div className="rounded-xl border border-border bg-surface/95 p-3 text-xs shadow-xl backdrop-blur-md">
                                   <p className="font-bold text-foreground">{d.label} Window</p>
-                                  <p className="mt-1 text-brand font-semibold">
+                                  {can.money && <p className="mt-1 text-brand font-semibold">
                                     Revenue: {formatPKR(Math.round(d.revenue * 100))}
-                                  </p>
+                                  </p>}
                                   <p className="text-muted">Total Orders: {d.orders}</p>
                                   <div className="mt-1 flex gap-2 border-t border-border/50 pt-1 text-[10px] text-muted">
                                     <span>Dine-in: {d.dineIn}</span>

@@ -96,6 +96,7 @@ export const PERMISSIONS = {
   "report.inventory": "Inventory reports",
   "report.export": "Export PDF / Excel",
   "dashboard.view": "Live dashboard",
+  "money.view": "See sales totals, balances, money reports and salaries (the money login only)",
 
   // Settings & security
   "settings.business": "Business info & tax numbers",
@@ -117,6 +118,10 @@ export const PERMISSIONS = {
 } as const;
 
 export type Permission = keyof typeof PERMISSIONS;
+
+/** Without "money.view" these are taken away at sign-in, whatever the role says: sales totals, money reports and salaries
+ *  are only for the money login. Only someone who has "money.view" can give it to a role or edit such a person. */
+export const MONEY_PERMS: Permission[] = ["report.sales", "report.financial", "report.staff", "report.export", "staff.salary_view", "payroll.export"];
 
 /** Actions that pop the manager-PIN override on the cashier screen. */
 export const OVERRIDABLE: Permission[] = [

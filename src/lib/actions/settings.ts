@@ -79,7 +79,8 @@ export async function setRolePermission(roleId: string, permission: string, gran
     const db = await getDb();
     const [role] = await db.select().from(s.roles).where(eq(s.roles.id, roleId));
     if (!role) return { ok: false, error: "Role not found" };
-    if (role.key === "owner") return { ok: false, error: "The owner role always has every permission" };
+    if (role.key === "owner" && permission !== "money.view") return { ok: false, error: "The owner role always has every permission" };
+    if (await roleHasMoney(roleId) || permission === "money.view") { if (!session.can("money.view")) return { ok: false, error: "Only the money login can change this" }; }
     if (granted) await db.insert(s.rolePermissions).values({ roleId, permission }).onConflictDoNothing();
     else await db.delete(s.rolePermissions).where(and(eq(s.rolePermissions.roleId, roleId), eq(s.rolePermissions.permission, permission as Permission)));
     await audit(session, { action: "role.permission", entity: "role", entityId: roleId, after: { permission, granted } });
@@ -182,4 +183,11 @@ export async function saveReceiptText(raw: unknown): Promise<R> {
     revalidatePath("/admin/settings");
     return { ok: true };
   });
+}
+
+/** Roles that see money (sales totals, salaries) can only be changed by someone who sees money too. */
+async function roleHasMoney(roleId: string) {
+  const db = await getDb();
+  const [x] = await db.select({ p: s.rolePermissions.permission }).from(s.rolePermissions).where(and(eq(s.rolePermissions.roleId, roleId), eq(s.rolePermissions.permission, "money.view")));
+  return !!x;
 }

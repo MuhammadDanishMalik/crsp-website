@@ -10,6 +10,18 @@ import { audit } from "@/lib/auth/audit";
 import { requirePermission } from "@/lib/auth/session";
 import { guard, UserError, type R } from "./_guard";
 
+/** The money login (role with "money.view") is out of reach for everyone who cannot see money: no password/PIN reset, no role change. */
+async function moneyRole(roleId: string) {
+  const db = await getDb();
+  const [x] = await db.select({ p: s.rolePermissions.permission }).from(s.rolePermissions).where(and(eq(s.rolePermissions.roleId, roleId), eq(s.rolePermissions.permission, "money.view")));
+  return !!x;
+}
+async function moneyStaff(staffId: string) {
+  const db = await getDb();
+  const [st] = await db.select({ roleId: s.staff.roleId }).from(s.staff).where(eq(s.staff.id, staffId));
+  return st ? moneyRole(st.roleId) : false;
+}
+
 const reval = () => { revalidatePath("/admin/staff"); revalidatePath("/admin/attendance"); };
 
 /** PINs are the only identifier on a POS terminal, so two staff at the same branch must never share one. */
@@ -36,6 +48,7 @@ export async function saveStaff(raw: unknown): Promise<R> {
     const db = await getDb();
     const [role] = await db.select().from(s.roles).where(eq(s.roles.id, v.roleId));
     if (role?.key === "owner" && session.roleKey !== "owner") throw new UserError("Only the owner can create another owner");
+    if (!session.can("money.view") && (await moneyRole(v.roleId) || (v.id && await moneyStaff(v.id)))) throw new UserError("Only the money login can create or change this account");
     if (v.id && v.pin && !session.can("staff.set_pin")) throw new UserError("Missing permission: staff.set_pin");
     if (v.pin && (await pinTaken(v.pin, v.branchIds, v.id))) throw new UserError("That PIN is already used by someone at this branch");
     if (v.email) {
@@ -70,6 +83,7 @@ export async function setStaffActive(id: string, active: boolean): Promise<R> {
   return guard(async () => {
     const session = await requirePermission("staff.manage");
     if (id === session.staffId && !active) throw new UserError("You cannot deactivate yourself");
+    if (!session.can("money.view") && (await moneyStaff(id))) throw new UserError("Only the money login can change this account");
     const db = await getDb();
     await db.update(s.staff).set({ isActive: active }).where(eq(s.staff.id, id));
     await audit(session, { action: active ? "staff.activate" : "staff.deactivate", entity: "staff", entityId: id });

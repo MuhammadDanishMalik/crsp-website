@@ -1,42 +1,76 @@
 import "server-only";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, between, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 
-const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
-const hourOf = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Karachi", hour: "2-digit", hour12: false }).format(d)) % 24;
 export const addDays = (d: string, n: number) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
+const n = (v: unknown) => Number(v ?? 0);
 
-export async function loadDashboard(branchIds: string[], date: string) {
+/** First business day that has an order (the "since day one" start of the range filter). */
+export async function firstOrderDate(branchIds: string[]): Promise<string | null> {
   const db = await getDb();
-  const all = date === "all"; // every day since the first order
-  const live = (d: string) => and(inArray(s.orders.branchId, branchIds), all ? undefined : eq(s.orders.businessDate, d), ne(s.orders.status, "voided"), ne(s.orders.status, "held"));
-  const [today, yesterday, lastWeek] = all
-    ? [await db.select().from(s.orders).where(live("")), [], []]
-    : await Promise.all([date, addDays(date, -1), addDays(date, -7)].map((d) => db.select().from(s.orders).where(live(d))));
-  const ids = today.map((o) => o.id);
-  const [items, pays, stock, pendingPay, held, openDel] = await Promise.all([
-    ids.length ? db.select().from(s.orderItems).where(and(inArray(s.orderItems.orderId, ids), eq(s.orderItems.isVoided, false))) : Promise.resolve([]),
-    ids.length ? db.select().from(s.payments).where(inArray(s.payments.orderId, ids)) : Promise.resolve([]),
-    db.select().from(s.ingredientStock).where(inArray(s.ingredientStock.branchId, branchIds)),
-    db.select({ id: s.payments.id }).from(s.payments).where(and(inArray(s.payments.branchId, branchIds), eq(s.payments.status, "pending_verification"))),
-    db.select({ id: s.orders.id }).from(s.orders).where(and(inArray(s.orders.branchId, branchIds), eq(s.orders.status, "held"))),
-    db.select({ id: s.deliveries.id }).from(s.deliveries).where(and(inArray(s.deliveries.branchId, branchIds), inArray(s.deliveries.status, ["unassigned", "assigned", "picked"]))),
+  const [r] = await db.select({ d: sql<string | null>`min(${s.orders.businessDate})` }).from(s.orders).where(inArray(s.orders.branchId, branchIds));
+  return r?.d ? String(r.d).slice(0, 10) : null;
+}
+
+/**
+ * Dashboard for the business days from..to (inclusive). Everything is summed in the database:
+ * a range of many months never loads every order into the app.
+ */
+export async function loadDashboard(branchIds: string[], from: string, to: string = from) {
+  const db = await getDb();
+  const live = (a: string, b: string) => and(inArray(s.orders.branchId, branchIds), between(s.orders.businessDate, a, b), notInArray(s.orders.status, ["voided", "held"]));
+  const where = live(from, to);
+  const len = daysBetween(from, to) + 1;
+  const prevFrom = addDays(from, -len), prevTo = addDays(from, -1); // the same number of days just before, to compare with
+  const hourExpr = sql<number>`extract(hour from ${s.orders.createdAt} at time zone 'Asia/Karachi')::int`;
+
+  const [[tot], [prev], byHourRows, byDayRows, typeRows, topRows, methodRows, stock, pendingPay, held, openDel] = await Promise.all([
+    db.select({ sales: sql<number>`coalesce(sum(${s.orders.total}),0)`, orders: sql<number>`count(*)`, tax: sql<number>`coalesce(sum(${s.orders.taxTotal}),0)` }).from(s.orders).where(where),
+    db.select({ sales: sql<number>`coalesce(sum(${s.orders.total}),0)`, orders: sql<number>`count(*)` }).from(s.orders).where(live(prevFrom, prevTo)),
+    db.select({ h: hourExpr, sales: sql<number>`sum(${s.orders.total})`, orders: sql<number>`count(*)` }).from(s.orders).where(where).groupBy(hourExpr),
+    len > 1 ? db.select({ d: s.orders.businessDate, sales: sql<number>`sum(${s.orders.total})`, orders: sql<number>`count(*)` }).from(s.orders).where(where).groupBy(s.orders.businessDate).orderBy(s.orders.businessDate) : Promise.resolve([]),
+    db.select({ t: s.orders.type, value: sql<number>`sum(${s.orders.total})`, orders: sql<number>`count(*)` }).from(s.orders).where(where).groupBy(s.orders.type),
+    db.select({ name: s.orderItems.nameSnapshot, qty: sql<number>`sum(${s.orderItems.quantity})`, revenue: sql<number>`sum(${s.orderItems.lineTotal})` })
+      .from(s.orderItems).innerJoin(s.orders, eq(s.orders.id, s.orderItems.orderId)).where(and(where, eq(s.orderItems.isVoided, false)))
+      .groupBy(s.orderItems.nameSnapshot).orderBy(desc(sql`sum(${s.orderItems.quantity})`)).limit(8),
+    db.select({ m: s.payments.method, value: sql<number>`sum(${s.payments.amount})` })
+      .from(s.payments).innerJoin(s.orders, eq(s.orders.id, s.payments.orderId)).where(and(where, sql`${s.payments.status} <> 'refunded'`)).groupBy(s.payments.method),
+    db.select({ q: s.ingredientStock.quantity, r: s.ingredientStock.reorderLevel }).from(s.ingredientStock).where(inArray(s.ingredientStock.branchId, branchIds)),
+    db.select({ c: sql<number>`count(*)` }).from(s.payments).where(and(inArray(s.payments.branchId, branchIds), eq(s.payments.status, "pending_verification"))),
+    db.select({ c: sql<number>`count(*)` }).from(s.orders).where(and(inArray(s.orders.branchId, branchIds), eq(s.orders.status, "held"))),
+    db.select({ c: sql<number>`count(*)` }).from(s.deliveries).where(and(inArray(s.deliveries.branchId, branchIds), inArray(s.deliveries.status, ["unassigned", "assigned", "picked"]))),
   ]);
-  const sales = sum(today.map((o) => o.total));
+
+  const sales = n(tot?.sales), orders = n(tot?.orders);
   const byHour = Array.from({ length: 24 }, (_, h) => ({ hour: h, label: `${h % 12 || 12}${h < 12 ? "a" : "p"}`, sales: 0, orders: 0 }));
-  for (const o of today) { const b = byHour[hourOf(o.createdAt)]; b.sales += o.total; b.orders += 1; }
+  for (const r of byHourRows) { const b = byHour[n(r.h) % 24]; b.sales = n(r.sales); b.orders = n(r.orders); }
   const first = byHour.findIndex((b) => b.orders), last = byHour.findLastIndex((b) => b.orders);
   const hours = first < 0 ? byHour.slice(10, 23) : byHour.slice(Math.max(0, Math.min(first, 10)), Math.min(24, Math.max(last, 22) + 1));
+  const days = byDayRows.map((r) => ({ date: String(r.d).slice(0, 10), label: String(r.d).slice(5, 10).split("-").reverse().join("/"), sales: n(r.sales), orders: n(r.orders) }));
 
-  const names = [...new Set(items.map((i) => i.nameSnapshot))];
-  const top = names.map((n) => ({ name: n, qty: sum(items.filter((i) => i.nameSnapshot === n).map((i) => i.quantity)), revenue: sum(items.filter((i) => i.nameSnapshot === n).map((i) => i.lineTotal)) })).sort((a, b) => b.qty - a.qty).slice(0, 8);
-  const methods = [...new Set(pays.map((p) => p.method))].map((m) => ({ name: m.replace("_", " "), value: sum(pays.filter((p) => p.method === m && p.status !== "refunded").map((p) => p.amount)) })).filter((m) => m.value > 0).sort((a, b) => b.value - a.value);
-  const types = [...new Set(today.map((o) => o.type))].map((t) => ({ name: t.replace("_", " "), value: sum(today.filter((o) => o.type === t).map((o) => o.total)), orders: today.filter((o) => o.type === t).length })).sort((a, b) => b.value - a.value);
   return {
-    sales, orders: today.length, aov: today.length ? Math.round(sales / today.length) : 0, tax: sum(today.map((o) => o.taxTotal)),
-    yesterday: sum(yesterday.map((o) => o.total)), lastWeek: sum(lastWeek.map((o) => o.total)),
-    hours, top, methods, types,
-    alerts: { lowStock: stock.filter((x) => Number(x.quantity) <= Number(x.reorderLevel)).length, pendingPayments: pendingPay.length, held: held.length, openDeliveries: openDel.length },
+    from, to, days: len,
+    sales, orders, aov: orders ? Math.round(sales / orders) : 0, tax: n(tot?.tax),
+    prevSales: n(prev?.sales), prevOrders: n(prev?.orders),
+    /** kept for the daily e-mail summary */
+    yesterday: n(prev?.sales),
+    hours, daily: days,
+    top: topRows.map((r) => ({ name: r.name, qty: n(r.qty), revenue: n(r.revenue) })),
+    methods: methodRows.map((r) => ({ name: r.m.replace("_", " "), value: n(r.value) })).filter((m) => m.value > 0).sort((a, b) => b.value - a.value),
+    types: typeRows.map((r) => ({ name: r.t.replace("_", " "), value: n(r.value), orders: n(r.orders) })).sort((a, b) => b.orders - a.orders),
+    alerts: { lowStock: stock.filter((x) => Number(x.q) <= Number(x.r)).length, pendingPayments: n(pendingPay[0]?.c), held: n(held[0]?.c), openDeliveries: n(openDel[0]?.c) },
+  };
+}
+
+export type DashboardData = Awaited<ReturnType<typeof loadDashboard>>;
+
+/** The same dashboard with every rupee figure removed, for people who must not see money (sent to the browser like this). */
+export function withoutMoney(d: DashboardData) {
+  return {
+    ...d, sales: 0, aov: 0, tax: 0, prevSales: 0, yesterday: 0,
+    hours: d.hours.map((h) => ({ ...h, sales: 0 })), daily: d.daily.map((x) => ({ ...x, sales: 0 })),
+    top: d.top.map((t) => ({ ...t, revenue: 0 })), methods: [], types: d.types.map((t) => ({ ...t, value: 0 })),
   };
 }

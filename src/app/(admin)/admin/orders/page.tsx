@@ -40,6 +40,7 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
           void: session.can("order.void"),
           refund: session.can("refund.create") || session.can("refund.approve"),
           reprint: session.can("order.reprint"),
+          money: session.can("money.view"),
         }}
         reasons={{
           void: VOID_REASONS,

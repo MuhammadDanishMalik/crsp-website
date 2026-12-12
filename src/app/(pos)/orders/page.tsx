@@ -30,6 +30,7 @@ export default async function PosOrdersPage() {
           void: session.can("order.void"),
           refund: session.can("refund.create"),
           reprint: session.can("order.reprint"),
+          money: session.can("money.view"),
         }}
         reasons={{
           void: VOID_REASONS,

@@ -1,0 +1,9 @@
+{
+  "name": "CRSP · Watta Khail Chowk",
+  "short_name": "CRSP",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#d62828",
+  "icons": [{ "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }]
+}
