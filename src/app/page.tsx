@@ -14,6 +14,8 @@ export const metadata: Metadata = {
   openGraph: { title: "CRSP · Watta Khail Chowk, Mianwali", description: "Saudi style injected broast, burgers, wraps and wings. Order ahead, skip the wait.", siteName: "CRSP", type: "website", url: "https://www.crspofficial.com", images: ["/site/hero-broast.jpg"] },
   appleWebApp: { title: "CRSP" },
   manifest: "/site.webmanifest", // the till keeps "CRSP POS"
+  robots: { index: true, follow: true },
+  alternates: { canonical: "https://www.crspofficial.com/" },
 };
 
 export default async function HomePage(props: {
@@ -35,5 +37,22 @@ export default async function HomePage(props: {
   // Load public menu from database
   const [menu, status, delivery, popular] = await Promise.all([loadPublicMenu(), websiteOrderStatus(), deliveryConfig(), popularItemIds().catch(() => [])]);
 
-  return <SiteHome popular={popular} menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, extraPerKm: delivery.extraPerKm }} />;
+  return (
+    <>
+      {/* Tells Google the site name is "CRSP" and what the shop is (shown in search results). */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSON_LD) }} />
+      <SiteHome popular={popular} menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, extraPerKm: delivery.extraPerKm }} />
+    </>
+  );
 }
+
+const SITE_JSON_LD = [
+  { "@context": "https://schema.org", "@type": "WebSite", name: "CRSP", alternateName: ["CRSP Watta Khail Chowk", "CRSP Mianwali"], url: "https://www.crspofficial.com/" },
+  {
+    "@context": "https://schema.org", "@type": "Restaurant", name: "CRSP", url: "https://www.crspofficial.com/", telephone: "+92 309 0135353",
+    servesCuisine: ["Fast food", "Broast", "Burgers"], priceRange: "Rs",
+    address: { "@type": "PostalAddress", streetAddress: "Watta Khail Chowk", addressLocality: "Mianwali", addressRegion: "Punjab", addressCountry: "PK" },
+    image: "https://www.crspofficial.com/site/hero-broast.jpg",
+    sameAs: ["https://www.instagram.com/crsp.official", "https://www.facebook.com/1M17U6Fxu2/", "https://www.tiktok.com/@crsp.official"],
+  },
+];
