@@ -4,6 +4,7 @@ import { CategoryIcon } from "@/components/pos/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Phone, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
+import { dealImage, imageOf } from "@/lib/domain/menu-images";
 import { Logo } from "@/components/brand/logo";
 import { formatPKR } from "@/lib/domain/money";
 import { computeTotals, lineTotal } from "@/lib/domain/pricing";
@@ -23,12 +24,6 @@ const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=C
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
 
-/** Clean photo of a deal from the menu card (Deal 1–9). */
-const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
-// Drink photos the shop sent (small 256 px files in public/drinks).
-const DRINKS: [RegExp, string][] = [[/mirinda/i, "mirinda-citrus"], [/water/i, "mineral-water"], [/\bcan\b/i, "can-250"], [/1\.5\s*l/i, "bottle-1500"], [/\b1\s*l\b/i, "bottle-1000"], [/350\s*ml/i, "bottle-350"]];
-const drinkImage = (name: string) => { const d = DRINKS.find(([re]) => re.test(name)); return d ? `/drinks/${d[1]}.webp` : null; };
-const imageOf = (i: PosItem) => dealImage(i.name) ?? drinkImage(i.name); // deal photos and drink photos; other items show no picture
 export function SiteHome({ menu, orders, delivery, popular }: { popular: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
@@ -36,8 +31,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
   const [pick, setPick] = useState<PosItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
-  const [done, setDone] = useState<null | { orderNo: string; total: number; pickup: boolean }>(null);
-  const [mode, setMode] = useState<Mode>("pickup"); // ordering takeaway ahead is the main way; delivery is the other choice
+  const [done, setDone] = useState<null | { orderNo: string; total: number }>(null);
 
   useEffect(() => { try { const raw = localStorage.getItem("crsp.site.cart"); if (raw) setLines(JSON.parse(raw)); } catch { /* private mode */ } }, []);
   useEffect(() => { try { localStorage.setItem("crsp.site.cart", JSON.stringify(lines)); } catch { /* private mode */ } }, [lines]);
@@ -46,8 +40,8 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
   const totals = useMemo(() => {
     const cl = lines.map((l) => ({ key: l.key, itemId: l.itemId, name: l.name, basePrice: l.price, quantity: l.qty, modifiers: l.mods }));
     const bps = openingOfferBps();
-    return computeTotals({ lines: markNoDiscount(cl, catName), discount: bps ? { kind: "percent", value: bps } : null, orderType: mode === "pickup" ? "takeaway" : "delivery", taxRules: [], deliveryCharge: mode === "pickup" ? 0 : deliveryChargeFor("delivery", cl.reduce((a, l) => a + lineTotal(l), 0)) });
-  }, [lines, catName, mode]);
+    return computeTotals({ lines: markNoDiscount(cl, catName), discount: bps ? { kind: "percent", value: bps } : null, orderType: "delivery", taxRules: [], deliveryCharge: deliveryChargeFor("delivery", cl.reduce((a, l) => a + lineTotal(l), 0)) });
+  }, [lines, catName]);
   const count = lines.reduce((a, l) => a + l.qty, 0);
 
   const add = (item: PosItem, mods: Line["mods"], qty = 1) => setLines((ls) => {
@@ -73,7 +67,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             {closed ? "Not taking online orders right now" : "Taking orders now"}<span className="hidden text-zinc-400 sm:inline">· Open {orders.hours}</span>
           </p>
           <p className="hidden items-center gap-4 sm:flex">
-            <span className="text-[#ffc72c]">Order ahead, skip the wait</span>
+            <span className="text-[#ffc72c]">Free delivery over Rs 1,000</span>
             <a href={mapsLink(delivery)} target="_blank" rel="noreferrer" className="flex items-center gap-1 hover:text-white"><MapPin size={14} />Watta Khail Chowk, Mianwali</a>
           </p>
         </div>
@@ -82,7 +76,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4">
           <a href="#" aria-label="CRSP home" className="shrink-0 transition-transform hover:-rotate-3"><Logo height={38} priority /></a>
           <nav aria-label="Sections" className={`${display.className} hidden items-center gap-1 text-[15px] font-bold text-zinc-700 lg:flex`}>
-            {[["#menu", "Menu"], ["#deals", "Deals"], ["#skip-the-wait", "Pickup"], ["#visit", "Find us"]].map(([href, label]) => (
+            {[["#menu", "Menu"], ["#deals", "Deals"], ["#visit", "Find us"]].map(([href, label]) => (
               <a key={href} href={href} className="rounded-full px-4 py-2 hover:bg-[#fff1ec] hover:text-[#d62828]">{label}</a>
             ))}
           </nav>
@@ -120,7 +114,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             </div>
           )}
       </div>
-      <OfferGrid onPickup={() => { setMode("pickup"); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} items={menu.items} popular={popular} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <OfferGrid items={menu.items} popular={popular} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       {deals.length > 0 && (
         <section id="deals" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-10">
@@ -149,7 +143,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
 
       <Promos items={menu.items} onAddWith={(i, mods) => { add(i, mods); setCartOpen(true); }} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
-      <SiteFooter links={orders.social} hours={orders.hours} shop={delivery} closed={closed} onPickup={() => { setMode("pickup"); setCat("all"); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} />
+      <SiteFooter links={orders.social} hours={orders.hours} shop={delivery} closed={closed} onOrder={() => { setCat("all"); document.getElementById("menu")?.scrollIntoView({ behavior: "smooth" }); }} />
 
       {pick && <PickModal item={pick} onClose={() => setPick(null)} onAdd={(mods, qty) => { add(pick, mods, qty); setPick(null); setCartOpen(true); }} />}
       {cartOpen && (
@@ -167,18 +161,17 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             </div>
             {lines.length > 0 && (
               <div className="space-y-1 border-t border-zinc-200 p-4 text-sm">
-                <div className="pb-2"><ModeSwitch mode={mode} setMode={setMode} /></div>
                 <div className="flex justify-between"><span>Subtotal</span><span>{formatPKR(totals.subtotal)}</span></div>
                 {totals.discountTotal > 0 && <div className="flex justify-between text-emerald-700"><span>{OPENING_OFFER.label}</span><span>− {formatPKR(totals.discountTotal)}</span></div>}
                 {totals.deliveryCharge > 0 && <div className="flex justify-between"><span>Delivery</span><span>{formatPKR(totals.deliveryCharge)}</span></div>}
-                <div className="flex justify-between text-lg font-black"><span>Total {mode === "pickup" ? "(pay at the counter)" : "(cash on delivery)"}</span><span>{formatPKR(totals.total)}</span></div>
+                <div className="flex justify-between text-lg font-black"><span>Total (cash on delivery)</span><span>{formatPKR(totals.total)}</span></div>
                 <button onClick={() => { setCartOpen(false); setCheckout(true); }} className="btn-shine mt-3 h-12 w-full rounded-full bg-[#d62828] font-bold text-white active:scale-[.99]">Checkout</button>
               </div>
             )}
           </aside>
         </div>
       )}
-      {checkout && <Checkout mode={mode} setMode={setMode} lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
+      {checkout && <Checkout lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
       {done && (
         <Overlay onClose={() => setDone(null)}>
           <div className="p-8 text-center">
@@ -186,8 +179,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             <img src="/site/thankyou.png" alt="Thank you" width={420} height={358} className="mx-auto h-auto w-full max-w-sm object-contain" />
             <h2 className="mt-4 text-2xl font-black">Order #{done.orderNo} received!</h2>
             <p className="mt-2 text-zinc-600">Our kitchen will confirm your order shortly and call or WhatsApp you. Please keep your phone nearby.</p>
-            <p className="mt-4 text-lg font-bold">{done.pickup ? `Pay ${formatPKR(done.total)} at the counter when you collect` : `Pay ${formatPKR(done.total)} cash on delivery`}</p>
-            {done.pickup && <p className="mt-1 text-sm text-zinc-600">CRSP, Watta Khail Chowk, Mianwali. Tell the counter your order number.</p>}
+            <p className="mt-4 text-lg font-bold">Pay {formatPKR(done.total)} cash on delivery</p>
             <a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-amber-300 bg-amber-50 font-bold text-amber-800"><Star size={18} fill="currentColor" />Rate us on Google</a>
             <button onClick={() => setDone(null)} className="mt-3 h-12 w-full rounded-full bg-zinc-900 font-bold text-white">Done</button>
           </div>
@@ -311,7 +303,7 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
           <p className="mt-4 max-w-md text-white/85">{shot.line}</p>
           <div className="mt-7 flex flex-wrap gap-3">
             {!closed && <button onClick={() => onAdd(shot.item!)} className="h-12 rounded-full border-2 border-white px-8 font-bold uppercase tracking-wide hover:bg-white hover:text-[#d62828]">Order now</button>}
-            <a href="#skip-the-wait" className="inline-flex h-12 items-center rounded-full bg-white/15 px-6 font-semibold hover:bg-white/25">Order ahead · skip the wait</a>
+            <a href="#menu" className="inline-flex h-12 items-center rounded-full bg-white/15 px-6 font-semibold hover:bg-white/25">Full menu</a>
           </div>
           <div className="mt-8 flex gap-2">
             {shots.map((s, n) => <button key={s.src} onClick={() => setAt(n)} aria-label={`Show ${s.title}`} className={`h-2 rounded-full transition-all ${n === at ? "w-7 bg-white" : "w-2 bg-white/45"}`} />)}
@@ -330,19 +322,6 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
         </div>
       </div>
     </section>
-  );
-}
-
-type Mode = "pickup" | "delivery";
-
-/** Pickup (order ahead, pay at the counter) or delivery (cash on delivery). */
-function ModeSwitch({ mode, setMode }: { mode: Mode; setMode: (m: Mode) => void }) {
-  return (
-    <div className="grid grid-cols-2 gap-1 rounded-full bg-zinc-100 p-1" role="group" aria-label="Pickup or delivery">
-      {([["pickup", "Pickup"], ["delivery", "Delivery"]] as const).map(([k, label]) => (
-        <button key={k} type="button" onClick={() => setMode(k)} aria-pressed={mode === k} className={`h-10 rounded-full text-sm font-bold ${mode === k ? "bg-[#d62828] text-white" : "text-zinc-700"}`}>{label}</button>
-      ))}
-    </div>
   );
 }
 
@@ -366,7 +345,7 @@ function MenuStrip({ cats, onPick }: { cats: { id: string; name: string; icon: s
 }
 
 /** Offer cards on a cream background: three of what sells most, then the shop and delivery. */
-function OfferGrid({ items, popular, hours, closed, onAdd, onPickup }: { items: PosItem[]; popular: string[]; hours: string; closed: boolean; onAdd: (item: PosItem) => void; onPickup: () => void }) {
+function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[]; popular: string[]; hours: string; closed: boolean; onAdd: (item: PosItem) => void }) {
   const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available && !!photoOf(i));
   const list = [...ranked.filter((i) => dealImage(i.name)), ...ranked.filter((i) => !dealImage(i.name))];
   for (const i of items) { if (list.length >= 3) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
@@ -391,19 +370,14 @@ function OfferGrid({ items, popular, hours, closed, onAdd, onPickup }: { items: 
             );
           })}
         </div>
-        <div className="grid gap-5 md:grid-cols-[3fr_2fr]">
-          <article id="skip-the-wait" className="flex scroll-mt-24 items-center gap-4 overflow-hidden rounded-2xl bg-[#e0261c] p-6 text-white shadow-[0_12px_30px_-18px_rgba(0,0,0,.5)] md:p-8">
+        <div className="grid gap-5 md:grid-cols-2">
+          <article className="flex min-h-[170px] items-center gap-4 overflow-hidden rounded-2xl bg-white p-6 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)]">
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#ffc72c]">Takeaway · pay at the counter</p>
-              <h3 className={`${display.className} mt-1 text-3xl font-extrabold uppercase leading-none md:text-4xl`}>Skip the wait</h3>
-              <ol className="mt-3 space-y-1 text-[15px] text-white/95">
-                <li><b>1.</b> Order your takeaway here now</li>
-                <li><b>2.</b> We cook it and pack it before you arrive</li>
-                <li><b>3.</b> Pick it up and pay at the counter</li>
-              </ol>
-              {!closed && <button onClick={onPickup} className="mt-4 h-11 rounded-full bg-white px-6 text-sm font-bold uppercase tracking-wide text-[#d62828]">Order for pickup</button>}
+              <h3 className={title}>Fried fresh<br />to order</h3>
+              <p className="mt-2 text-sm text-zinc-600">Nothing waits under a lamp. Your order goes into the fryer when you place it.</p>
+              <a href="#menu" className="mt-4 inline-flex h-9 items-center rounded-full bg-[#d62828] px-5 text-xs font-bold uppercase tracking-wide text-white">See the menu</a>
             </div>
-            <img src="/site/hero-broast.jpg" alt="" className="hidden h-40 w-40 shrink-0 rounded-full object-cover ring-4 ring-white/30 sm:block" />
+            <img src="/site/chicken-strips-1.jpg" alt="A chicken strip broken open" className="h-36 w-36 shrink-0 rounded-full object-cover ring-4 ring-[#fbf3e8]" />
           </article>
           <article className="flex min-h-[170px] items-center gap-4 overflow-hidden rounded-2xl bg-white p-6 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)]">
             <div className="min-w-0 flex-1">
@@ -422,7 +396,7 @@ function OfferGrid({ items, popular, hours, closed, onAdd, onPickup }: { items: 
 const mapsLink = (shop: { lat: number; lng: number }) => `https://www.google.com/maps?q=${shop.lat},${shop.lng}`;
 
 /** Footer: a playful order card on top, then visit / order / contact columns and a thin bottom line. */
-function SiteFooter({ links, hours, shop, closed, onPickup }: { links: SocialLinks; hours: string; shop: { lat: number; lng: number }; closed: boolean; onPickup: () => void }) {
+function SiteFooter({ links, hours, shop, closed, onOrder }: { links: SocialLinks; hours: string; shop: { lat: number; lng: number }; closed: boolean; onOrder: () => void }) {
   const head = "text-xs font-bold uppercase tracking-[.18em] text-[#ffc72c]";
   const link = "block py-1 text-zinc-300 hover:text-white";
   const round = "flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white hover:bg-[#d62828]";
@@ -436,10 +410,10 @@ function SiteFooter({ links, hours, shop, closed, onPickup }: { links: SocialLin
           <div className="relative grid items-center gap-6 md:grid-cols-[1fr_auto]">
             <div>
               <p className={`${display.className} text-sm font-extrabold uppercase tracking-wider text-[#b81f1f]`}>Hungry?</p>
-              <h2 className={`${display.className} mt-1 text-3xl font-extrabold leading-[1.05] text-zinc-900 md:text-[44px]`}>Order now, pick it up hot.</h2>
-              <p className="mt-2 max-w-md text-[15px] font-medium text-zinc-800">Order your takeaway here, skip the wait and pay at the counter. Or message us on WhatsApp.</p>
+              <h2 className={`${display.className} mt-1 text-3xl font-extrabold leading-[1.05] text-zinc-900 md:text-[44px]`}>Order now, hot at your door.</h2>
+              <p className="mt-2 max-w-md text-[15px] font-medium text-zinc-800">Order here and pay cash on delivery. Free delivery over Rs 1,000. Or message us on WhatsApp.</p>
               <div className="mt-5 flex flex-wrap gap-3">
-                {!closed && <button onClick={onPickup} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#d62828] px-6 font-bold text-white hover:bg-[#b81f1f]"><ShoppingBag size={18} />Order for pickup</button>}
+                {!closed && <button onClick={onOrder} className="inline-flex h-12 items-center gap-2 rounded-full bg-[#d62828] px-6 font-bold text-white hover:bg-[#b81f1f]"><ShoppingBag size={18} />Order now</button>}
                 <a href={waLink()} target="_blank" rel="noreferrer" className="inline-flex h-12 items-center gap-2 rounded-full bg-zinc-900 px-6 font-bold text-white hover:bg-black"><WhatsAppIcon size={20} />WhatsApp</a>
                 <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="inline-flex h-12 items-center gap-2 rounded-full border-2 border-zinc-900 px-6 font-bold text-zinc-900 hover:bg-zinc-900 hover:text-white"><Phone size={18} />{PHONE}</a>
               </div>
@@ -477,7 +451,6 @@ function SiteFooter({ links, hours, shop, closed, onPickup }: { links: SocialLin
             <div className="mt-3">
               <a href="#menu" className={link}>Full menu</a>
               <a href="#deals" className={link}>Deals</a>
-              <a href="#skip-the-wait" className={link}>Pickup · skip the wait</a>
               <span className="block py-1 text-zinc-300">Free delivery over Rs 1,000</span>
             </div>
           </div>
@@ -618,9 +591,7 @@ function PickModal({ item, onClose, onAdd }: { item: PosItem; onClose: () => voi
   );
 }
 
-function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, onDone }: { mode: Mode; setMode: (m: Mode) => void; lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number; pickup: boolean }) => void }) {
-  const pickup = mode === "pickup";
-  const [pickupIn, setPickupIn] = useState(20);
+function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number }) => void }) {
   const [f, setF] = useState({ name: "", phone: "", whatsapp: "", address: "", note: "", company: "" });
   const [loc, setLoc] = useState<{ lat: number; lng: number } | null>(null);
   const [locMsg, setLocMsg] = useState("");
@@ -630,7 +601,7 @@ function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, 
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
 
   // The customer's location is asked for as soon as this window opens: the full address is filled in and the distance decides the delivery charge.
-  const quote = loc && !pickup ? quoteDelivery(distanceKm(shop, loc), shop.extraPerKm) : null;
+  const quote = loc ? quoteDelivery(distanceKm(shop, loc), shop.extraPerKm) : null;
   const grandTotal = total + (quote?.extra ?? 0);
   const outside = quote?.zone === "outside";
 
@@ -665,7 +636,7 @@ function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, 
         setF((x) => ({ ...x, name: x.name || mine.name, whatsapp: x.whatsapp || mine.whatsapp || "", address: x.address || mine.address }));
         if (mine.lat != null && mine.lng != null) setLoc({ lat: mine.lat, lng: mine.lng });
         setLocMsg(mine.lat != null ? `Welcome back${mine.name ? `, ${mine.name.split(" ")[0]}` : ""}! We filled in your last details. Tap “Use my current location” only if you are somewhere else.` : "Welcome back! We filled in your last details.");
-        if (mine.lat == null && !pickup) locate();
+        if (mine.lat == null) locate();
         return;
       }
     } catch { /* private mode */ }
@@ -675,20 +646,20 @@ function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, 
       setF((x) => ({ ...x, name: x.name || r.firstName }));
       setLocMsg(`Welcome back${r.firstName ? `, ${r.firstName}` : ""}!${r.area ? ` We have your area (${r.area}).` : ""} For your safety we do not show the full address here: please allow your location below and we will fill it in.`);
     } else setLocMsg("We could not find your details from this number. Please allow your location below: we will fill in your full address from it.");
-    if (!pickup) locate();
+    locate();
   };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true); setErr("");
     const r = await placeWebsiteOrder({
-      clientId, name: f.name, phone: f.phone, whatsapp: f.whatsapp || undefined, address: pickup ? "" : f.address, pickup, pickupIn: pickup ? pickupIn : undefined, note: f.note || undefined, company: f.company || undefined,
-      lat: pickup ? undefined : loc?.lat, lng: pickup ? undefined : loc?.lng, lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.qty, modifierIds: l.mods.map((m) => m.id) })),
+      clientId, name: f.name, phone: f.phone, whatsapp: f.whatsapp || undefined, address: f.address, note: f.note || undefined, company: f.company || undefined,
+      lat: loc?.lat, lng: loc?.lng, lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.qty, modifierIds: l.mods.map((m) => m.id) })),
     });
     setBusy(false);
     if (!r.ok) return setErr(r.error);
-    try { localStorage.setItem("crsp.site.profile", JSON.stringify({ phone: f.phone.replace(/\D/g, "").slice(-10), name: f.name, whatsapp: f.whatsapp, address: pickup ? f.address || undefined : f.address, lat: loc?.lat, lng: loc?.lng })); } catch { /* private mode */ }
-    onDone({ orderNo: r.orderNo, total: r.total, pickup });
+    try { localStorage.setItem("crsp.site.profile", JSON.stringify({ phone: f.phone.replace(/\D/g, "").slice(-10), name: f.name, whatsapp: f.whatsapp, address: f.address, lat: loc?.lat, lng: loc?.lng })); } catch { /* private mode */ }
+    onDone({ orderNo: r.orderNo, total: r.total });
   };
   const input = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 outline-none focus:border-[#d62828]";
   return (
@@ -697,26 +668,14 @@ function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, 
         <div className="relative border-b border-zinc-200 bg-white px-4 pb-4 pt-5 text-center">
           <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 rounded-full p-2 hover:bg-zinc-100"><X /></button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {!pickup && <img src="/site/map.png" alt="" width={200} height={200} className="mx-auto h-40 w-40 object-contain sm:h-48 sm:w-48" />}
-          <h2 className="mt-1 text-2xl font-black">{pickup ? "Pickup details" : "Delivery details"}</h2>
+          <img src="/site/map.png" alt="" width={200} height={200} className="mx-auto h-48 w-48 object-contain sm:h-56 sm:w-56" />
+          <h2 className="mt-1 text-2xl font-black">Delivery details</h2>
           <p className="text-sm text-zinc-500">Enter your phone number first: we will fill in your details</p>
         </div>
         <div className="space-y-3 p-4">
-          <ModeSwitch mode={mode} setMode={setMode} />
           <input className={input} placeholder="Phone number first (03xx xxxxxxx)" inputMode="tel" value={f.phone} onChange={(e) => { set("phone", e.target.value); void onPhone(e.target.value); }} onBlur={() => void onPhone(f.phone)} required maxLength={20} autoComplete="tel" autoFocus />
           <input className={input} placeholder="Your name" value={f.name} onChange={(e) => set("name", e.target.value)} required maxLength={80} autoComplete="name" />
           <input className={input} placeholder="WhatsApp number (if different)" inputMode="tel" value={f.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} maxLength={20} />
-          {pickup ? (
-            <div className="rounded-xl bg-amber-50 p-3">
-              <p className="text-sm font-bold text-zinc-800">When will you pick it up?</p>
-              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {([[20, "In 20 min"], [30, "In 30 min"], [45, "In 45 min"], [60, "In 1 hour"]] as const).map(([m, label]) => (
-                  <button key={m} type="button" onClick={() => setPickupIn(m)} aria-pressed={pickupIn === m} className={`h-11 rounded-full border text-sm font-bold ${pickupIn === m ? "border-[#d62828] bg-[#d62828] text-white" : "border-zinc-300 bg-white text-zinc-800"}`}>{label}</button>
-                ))}
-              </div>
-              <p className="mt-2 text-sm text-zinc-700">Pick up at <b>CRSP, Watta Khail Chowk</b>. Pay cash at the counter when you collect. No delivery charge.</p>
-            </div>
-          ) : (<>
           <button type="button" onClick={locate} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-[#d62828] font-bold text-[#d62828]"><LocateFixed size={18} />Use my current location</button>
           {locMsg && <p className="flex items-start gap-1.5 text-sm text-zinc-600"><MapPin size={14} className="mt-0.5 shrink-0" />{locMsg}</p>}
           {quote && (
@@ -727,11 +686,10 @@ function Checkout({ mode, setMode, lines, total, deliveryCharge, shop, onClose, 
             </div>
           )}
           <textarea className={`${input} h-24 py-2`} placeholder="Full delivery address (street, house no., landmark)" value={f.address} onChange={(e) => set("address", e.target.value)} required maxLength={300} />
-          </>)}
           <input className={input} placeholder="Note for the kitchen (optional)" value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={200} />
           <input tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.company} onChange={(e) => set("company", e.target.value)} />
           {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{err}</p>}
-          <button disabled={busy || (!pickup && (outside || !loc))} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : pickup ? `Place pickup order · ${formatPKR(total)} · pay at the counter` : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
+          <button disabled={busy || outside || !loc} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
           <p className="text-center text-xs text-zinc-500">The final amount is confirmed by our kitchen.</p>
         </div>
       </form>
