@@ -102,6 +102,8 @@ type Props = {
   can: { void: boolean; refund: boolean; reprint: boolean; /** sales totals (money login only) */ money?: boolean };
   reasons: { void: string[]; refund: string[] };
   context?: "pos" | "admin";
+  /** label of the chosen date range (admin): the cards and charts then cover all loaded orders */
+  period?: string | null;
 };
 
 const CHANNEL_COLORS = {
@@ -134,7 +136,13 @@ function formatTimeAgo(isoString: string): string {
 /** Phone digits in the local form (0300…), so any way of typing a number finds the order. */
 const localPhone = (v: string) => { const d = v.replace(/\D/g, ""); return d.startsWith("92") ? `0${d.slice(2)}` : d.length === 10 && d.startsWith("3") ? `0${d}` : d; };
 
-export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) {
+export function OrdersManager({ orders: loaded, can, reasons, context = "pos", period = null }: Props) {
+  // An order from an earlier business day that nobody marked done in the kitchen is shown as Completed (it was served and paid),
+  // like the completed ones next to it; today's orders keep their live kitchen state.
+  const orders = useMemo(() => {
+    const d = businessDate();
+    return loaded.map((o) => (["open", "sent", "preparing", "ready", "served"].includes(o.status) && !o.pending && businessDate(new Date(o.at)) < d ? { ...o, status: "completed" } : o));
+  }, [loaded]);
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [statusTab, setStatusTab] = useState<"all" | "active" | "completed" | "delivery" | "pending" | "voided">("all");
@@ -208,7 +216,8 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
 
   // Calculations: KPI summaries
   // The summary cards and charts show today's business day only; the list below still holds every order.
-  const todays = useMemo(() => { const d = businessDate(); return orders.filter((o) => businessDate(new Date(o.at)) === d); }, [orders]);
+  // With a chosen date range (admin) the cards and charts cover every loaded order of that range.
+  const todays = useMemo(() => { if (period) return orders; const d = businessDate(); return orders.filter((o) => businessDate(new Date(o.at)) === d); }, [orders, period]);
   const stats = useMemo(() => {
     const totalOrders = todays.length;
     const completedOrders = todays.filter((o) => o.status === "completed" || o.status === "paid");
@@ -437,7 +446,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
             {can.money && (
             <div className="relative overflow-hidden rounded-2xl border border-border bg-surface p-4 shadow-xs transition hover:border-brand/40">
               <div className="flex items-center justify-between text-muted">
-                <span className="text-xs font-semibold uppercase tracking-wider">Today&apos;s Revenue</span>
+                <span className="text-xs font-semibold uppercase tracking-wider">{period ? "Revenue" : "Today\u2019s Revenue"}</span>
                 <TrendingUp size={16} className="text-emerald-500" />
               </div>
               <p className="mt-1 text-2xl font-black tracking-tight tabular-nums sm:text-3xl">
@@ -501,7 +510,7 @@ export function OrdersManager({ orders, can, reasons, context = "pos" }: Props) 
                     <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h2 className="text-base font-bold">{can.money ? "Hourly Order Pacing & Revenue" : "Hourly Order Pacing"}</h2>
-                        <p className="text-xs text-muted">Peak rush hours and cashflow trends today</p>
+                        <p className="text-xs text-muted">{period ? `Peak rush hours · ${period}` : "Peak rush hours and cashflow trends today"}</p>
                       </div>
                       {can.money && <div className="flex rounded-xl border border-border bg-surface-2 p-1 text-xs">
                         <button

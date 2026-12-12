@@ -1,10 +1,11 @@
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, between, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { ManageableOrder, OrderItemDetail } from "@/components/orders/orders-manager";
 
-export async function loadManageableOrders(branchIds: string | string[], limit = 200): Promise<ManageableOrder[]> {
+/** The newest orders, or (with a range) every order of those business days, newest first, up to `limit`. */
+export async function loadManageableOrders(branchIds: string | string[], limit = 200, range?: { from: string; to: string }): Promise<ManageableOrder[]> {
   const db = await getDb();
   const branches = Array.isArray(branchIds) ? branchIds : [branchIds];
   if (!branches.length) return [];
@@ -12,7 +13,7 @@ export async function loadManageableOrders(branchIds: string | string[], limit =
   const orders = await db
     .select()
     .from(s.orders)
-    .where(inArray(s.orders.branchId, branches))
+    .where(range ? and(inArray(s.orders.branchId, branches), between(s.orders.businessDate, range.from, range.to)) : inArray(s.orders.branchId, branches))
     .orderBy(desc(s.orders.createdAt))
     .limit(limit);
 
@@ -40,10 +41,13 @@ export async function loadManageableOrders(branchIds: string | string[], limit =
   const staffMap = new Map(staffList.map((st) => [st.id, st.fullName]));
   const termMap = new Map(terminalsList.map((t) => [t.id, t.name]));
   const custMap = new Map(customersList.map((c) => [c.id, c]));
+  // grouped once (a long range has thousands of orders: no search through every row per order)
+  const group = <T,>(rows: T[], key: (r: T) => string) => { const m = new Map<string, T[]>(); for (const r of rows) { const k = key(r); const a = m.get(k); if (a) a.push(r); else m.set(k, [r]); } return m; };
+  const itemsBy = group(items, (i) => i.orderId), paysBy = group(payments, (p) => p.orderId), modsBy = group(mods, (m) => m.orderItemId);
 
   return orders.map((o) => {
-    const orderItems = items.filter((i) => i.orderId === o.id);
-    const orderPayments = payments.filter((p) => p.orderId === o.id);
+    const orderItems = itemsBy.get(o.id) ?? [];
+    const orderPayments = paysBy.get(o.id) ?? [];
     const cust = o.customerId ? custMap.get(o.customerId) : null;
 
     const formattedItems: OrderItemDetail[] = orderItems.map((it) => ({
@@ -55,7 +59,7 @@ export async function loadManageableOrders(branchIds: string | string[], limit =
       lineTotal: it.lineTotal,
       note: it.note ?? null,
       isVoided: it.isVoided,
-      modifiers: mods.filter((m) => m.orderItemId === it.id).map((m) => m.nameSnapshot),
+      modifiers: (modsBy.get(it.id) ?? []).map((m) => m.nameSnapshot),
     }));
 
     const refunded = orderPayments

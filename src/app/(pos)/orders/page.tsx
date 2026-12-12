@@ -1,6 +1,12 @@
 import { requireSession } from "@/lib/auth/session";
 import { loadManageableOrders } from "@/lib/queries/orders";
 import { OrdersManager } from "@/components/orders/orders-manager";
+import { DateRangeBar } from "@/components/admin/date-range-bar";
+import { businessDate } from "@/lib/domain/dates";
+import { firstOrderDate } from "@/lib/queries/dashboard";
+
+const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const MAX_IN_RANGE = 3000;
 
 const VOID_REASONS = [
   "Customer changed mind",
@@ -18,13 +24,27 @@ const REFUND_REASONS = [
   "Overcharged by cashier",
 ];
 
-export default async function PosOrdersPage() {
+export default async function PosOrdersPage({ searchParams }: PageProps<"/orders">) {
   const session = await requireSession({ kind: "pos" });
-  const orders = await loadManageableOrders(session.branchId, 250);
+  // Newest 250 by default; any day back to the first order with ?from=&to= (reprint an old slip, find an old order).
+  const sp = await searchParams;
+  let from = day(sp.from), to = day(sp.to);
+  if (from && !to) to = from;
+  if (from && to && from > to) [from, to] = [to, from];
+  const today = businessDate();
+  const [orders, firstDay] = await Promise.all([loadManageableOrders(session.branchId, from && to ? MAX_IN_RANGE : 250, from && to ? { from, to } : undefined), firstOrderDate([session.branchId])]);
+  const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const period = from && to ? (from === to ? nice(from) : `${nice(from)} – ${nice(to)}`) : null;
 
   return (
     <div className="flex h-full flex-col bg-background text-foreground">
+      <div className="space-y-1 px-4 pt-3">
+        <DateRangeBar from={from} to={to} today={today} firstDay={firstDay ?? today} latest="Latest" />
+        <p className="text-xs text-muted">{period ? `${orders.length} orders · ${period}${orders.length >= MAX_IN_RANGE ? " (newest 3,000 only)" : ""}` : "Newest 250 orders. Choose dates to see older ones."}</p>
+      </div>
       <OrdersManager
+        key={period ?? "latest"}
+        period={period}
         orders={orders}
         can={{
           void: session.can("order.void"),
