@@ -49,7 +49,7 @@ export async function listWebsiteOrders(): Promise<{ ok: true; rows: WebsiteOrde
         customerName: o.customerName ?? "", address: o.deliveryAddress ?? "", mapsUrl: x.lat != null && x.lng != null ? `https://www.google.com/maps?q=${x.lat},${x.lng}` : null, note: x.note,
         items: items.filter((i) => i.orderId === o.id).map((i) => ({ name: i.nameSnapshot, qty: i.quantity, note: i.note, mods: mods.filter((m) => m.orderItemId === i.id).map((m) => m.nameSnapshot) })),
         pickup: o.type !== "delivery", paid: o.status === "completed",
-        prepaid: ((p) => (p ? { method: p.method === "bank_transfer" ? "Bank transfer" : "Easypaisa", ref: p.ref ?? "", proofUrl: p.proof, confirmed: p.status === "confirmed" } : null))(prepaidRows.find((p) => p.orderId === o.id)), phone: people.find((c) => c.id === o.customerId)?.phone ?? x.phone, whatsapp: x.whatsapp ?? x.phone, // an edited phone number wins
+        prepaid: ((p) => (p ? { method: p.method === "bank_transfer" ? "Meezan Bank" : "Easypaisa", ref: p.ref ?? "", proofUrl: p.proof, confirmed: p.status === "confirmed" } : null))(prepaidRows.find((p) => p.orderId === o.id)), phone: people.find((c) => c.id === o.customerId)?.phone ?? x.phone, whatsapp: x.whatsapp ?? x.phone, // an edited phone number wins
       };
     }).sort((a, b) => rank[a.state] - rank[b.state]);
     return { ok: true, rows, newCount: rows.filter((r) => r.state === "new").length };

@@ -712,7 +712,7 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
 
 const PENDING_KEY = "crsp.site.paidOrder";
 
-/** Cash on delivery, or pay first by Easypaisa (QR / number / Till ID) and send the transaction ID + screenshot. */
+/** Cash on delivery, or pay first by Easypaisa (QR / number / Till ID) or Meezan Bank (account / IBAN) and send the transaction ID + screenshot. */
 function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, setProof }: {
   amount: number; payWith: string; setPayWith: (k: "cod" | PayAccount["key"]) => void; payRef: string; setPayRef: (v: string) => void;
   proof: { url?: string; preview?: string; busy?: boolean; error?: string }; setProof: (p: { url?: string; preview?: string; busy?: boolean; error?: string }) => void;
@@ -737,7 +737,7 @@ function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, 
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 p-3">
       <p className="font-bold">How will you pay?</p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2 [&>button:first-child]:col-span-2">
         {option("cod", "Cash on delivery")}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {PAY_ACCOUNTS.map((a) => <span key={a.key} className="contents">{option(a.key, <><img src={a.logo} alt="" width={24} height={24} className="h-6 w-6" />{a.label}</>)}</span>)}
@@ -760,7 +760,7 @@ function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, 
           </dl>
           <p className="text-base font-bold">2. Tell us the payment</p>
           <input className="h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 font-mono outline-none focus:border-[#d62828]" placeholder={acct.refLabel}
-            value={payRef} onChange={(e) => setPayRef(e.target.value)} required inputMode="numeric" maxLength={40} />
+            value={payRef} onChange={(e) => setPayRef(e.target.value)} required inputMode={acct.method === "easypaisa" ? "numeric" : "text"} maxLength={40} />
           <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-zinc-300 bg-white p-2 font-semibold text-zinc-700">
             <input type="file" accept="image/*" className="hidden" onChange={(e) => void pick(e.target.files?.[0])} />
             {proof.preview

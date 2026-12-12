@@ -83,7 +83,7 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                       <p className="mt-1">Amount: <b>{formatPKR(o.total)}</b> · Transaction ID: <b className="select-all font-mono text-base">{o.prepaid.ref}</b></p>
                       {o.prepaid.proofUrl
                         ? <a href={o.prepaid.proofUrl} target="_blank" rel="noreferrer" className="mt-2 inline-block font-semibold text-brand underline">Open payment screenshot</a>
-                        : <p className="mt-1 text-muted">No screenshot sent: check the transaction ID in the Easypaisa app.</p>}
+                        : <p className="mt-1 text-muted">No screenshot sent: check the transaction ID in the {o.prepaid.method} app.</p>}
                       {!o.prepaid.confirmed && <p className="mt-1 text-xs text-muted">The rider collects no cash for this order once you accept it.</p>}
                     </div>
                   )}
