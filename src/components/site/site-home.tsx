@@ -60,7 +60,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
   const deals = menu.items.filter((i) => catName(i.id) === "Deals" && i.available);
 
   return (
-    <div className="min-h-screen bg-white text-zinc-900 antialiased">
+    <div className="min-h-screen bg-[#fbf5ea] text-zinc-900 antialiased">
       {/* Thin info strip: scrolls away, so the sticky bar below stays 64 px (the menu tabs stick under it). */}
       <div className="bg-zinc-900 text-[13px] text-zinc-200">
         <div className="mx-auto flex h-9 max-w-6xl items-center justify-center gap-3 px-4 sm:justify-between">
@@ -128,7 +128,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
       )}
 
       <section id="menu" className="mx-auto max-w-6xl px-4 pt-10">
-        <div className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-zinc-100 bg-white px-4 py-3">
+        <div className="sticky top-16 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-[#efe4d2] bg-[#fbf5ea] px-4 py-3">
           {[{ id: "all", name: "All" }, ...visibleCats].map((c) => (
             <button key={c.id} onClick={() => setCat(c.id)} className={`shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${cat === c.id ? "border-[#d62828] bg-[#d62828] text-white" : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"}`}>{c.name}</button>
           ))}
@@ -326,9 +326,22 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
           </div>
         </div>
       </div>
-      <TornEdge color="#ffffff" />
+      <TornEdge color="#fbf5ea" />
     </section>
   );
+}
+
+/** A photo that failed once (e.g. during a site restart) is asked for again instead of leaving an empty box. */
+const retryImg = (e: React.SyntheticEvent<HTMLImageElement>) => {
+  const im = e.currentTarget;
+  if (im.dataset.retried) return;
+  im.dataset.retried = "1";
+  setTimeout(() => { im.src = `${im.src.split("?")[0]}?r=${Date.now()}`; }, 800);
+};
+
+/** Moving red check strip from the opening screen: gives the page its rhythm (CSS transform only, see globals.css). */
+function CheckerStrip({ reverse = false, className = "" }: { reverse?: boolean; className?: string }) {
+  return <div aria-hidden className={`relative h-4 overflow-hidden ${className}`}><div className={`crsp-checker ${reverse ? "crsp-checker-rev" : ""}`} /></div>;
 }
 
 /** Torn-paper edge where two colours meet: the next section's paper bites into this one (one small SVG, no image). */
@@ -346,7 +359,7 @@ function TornEdge({ color, side = "bottom", className = "" }: { color: string; s
 function MenuStrip({ cats, onPick }: { cats: { id: string; name: string; icon: string | null }[]; onPick: (id: string) => void }) {
   if (!cats.length) return null;
   return (
-    <nav aria-label="Menu categories" className="border-b border-zinc-200 bg-white">
+    <nav aria-label="Menu categories" className="bg-[#fbf5ea]">
       <div className="mx-auto max-w-6xl px-4 py-4">
         <p className="mb-2 text-sm font-semibold text-zinc-500 md:text-center">Choose a category</p>
         <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] md:flex-wrap md:justify-center [&::-webkit-scrollbar]:hidden">
@@ -357,6 +370,7 @@ function MenuStrip({ cats, onPick }: { cats: { id: string; name: string; icon: s
           ))}
         </div>
       </div>
+      <CheckerStrip />
     </nav>
   );
 }
@@ -368,9 +382,9 @@ function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[];
   for (const i of items) { if (list.length >= 3) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
   const title = `${display.className} text-xl font-extrabold uppercase leading-tight`;
   return (
-    <section aria-label="Popular right now" className="relative mt-8 bg-[#fbf3e8] py-14">
-      <TornEdge color="#ffffff" side="top" />
-      <TornEdge color="#ffffff" />
+    <section aria-label="Popular right now" className="relative mt-8 bg-white py-14">
+      <TornEdge color="#fbf5ea" side="top" />
+      <TornEdge color="#fbf5ea" />
       <div className="mx-auto grid max-w-6xl gap-5 px-4">
         <div className="grid gap-5 md:grid-cols-3">
           {list.slice(0, 3).map((i, n) => {
@@ -384,7 +398,7 @@ function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[];
                   <p className={`${display.className} mt-3 text-2xl font-extrabold ${red ? "text-white" : "text-[#d62828]"}`}>Rs {rs(i.price)}</p>
                   {!closed && <button onClick={() => onAdd(i)} className={`mt-3 h-9 rounded-full px-5 text-xs font-bold uppercase tracking-wide ${red ? "bg-white text-[#d62828]" : "bg-[#d62828] text-white"}`}>Add to basket</button>}
                 </div>
-                <img src={photoOf(i)!} alt={i.name} className={`h-32 w-32 shrink-0 rounded-full shadow-lg ring-4 ${red ? "ring-white/30" : "ring-[#fbf3e8]"} ${deal ? "bg-white object-cover object-[50%_72%]" : "object-cover"}`} />
+                <img src={photoOf(i)!} alt={i.name} onError={retryImg} className={`h-32 w-32 shrink-0 rounded-full bg-[#fbf5ea] shadow-lg ring-4 ${red ? "ring-white/30" : "ring-[#fbf3e8]"} ${deal ? "object-cover object-[50%_72%]" : "object-cover"}`} />
               </article>
             );
           })}
@@ -396,7 +410,7 @@ function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[];
               <p className="mt-2 text-sm text-zinc-600">Nothing waits under a lamp. Your order goes into the fryer when you place it.</p>
               <a href="#menu" className="mt-4 inline-flex h-9 items-center rounded-full bg-[#d62828] px-5 text-xs font-bold uppercase tracking-wide text-white">See the menu</a>
             </div>
-            <img src="/site/chicken-strips-1.jpg" alt="A chicken strip broken open" className="h-36 w-36 shrink-0 rounded-full object-cover ring-4 ring-[#fbf3e8]" />
+            <img src="/site/chicken-strips-1.jpg" alt="A chicken strip broken open" onError={retryImg} className="h-36 w-36 shrink-0 rounded-full bg-[#fbf5ea] object-cover ring-4 ring-[#fbf3e8]" />
           </article>
           <article className="flex min-h-[170px] items-center gap-4 overflow-hidden rounded-2xl bg-white p-6 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)]">
             <div className="min-w-0 flex-1">
@@ -446,7 +460,7 @@ function SiteFooter({ links, hours, shop, closed, onOrder }: { links: SocialLink
       </div>
 
       <div className="relative -mt-20 bg-[#18181b] pt-28 text-sm">
-        <TornEdge color="#ffffff" side="top" />
+        <TornEdge color="#fbf5ea" side="top" />
         <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <span className="inline-block rounded-2xl bg-white px-3 py-2"><Logo height={34} /></span>
@@ -483,6 +497,7 @@ function SiteFooter({ links, hours, shop, closed, onOrder }: { links: SocialLink
             </div>
           </div>
         </div>
+        <CheckerStrip reverse />
         <div className="border-t border-white/10">
           <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-5 text-xs text-zinc-500 sm:flex-row">
             <p>© {new Date().getFullYear()} CRSP Watta Khail Chowk. All rights reserved.</p>
@@ -549,7 +564,7 @@ function ItemCard({ item, qty, closed, onAdd, onChange, badge }: { badge: string
     <div className="relative flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-sm">
       {badge && <Badge text={badge} className="absolute right-3 top-3" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={img} alt={item.name} loading="lazy" className="aspect-[2/1] w-full bg-white object-contain" />
+      <img src={img} alt={item.name} loading="lazy" onError={retryImg} className="aspect-[2/1] w-full bg-white object-contain" />
       <div className="flex items-end justify-between gap-3 p-4 pt-1">
         <div className="min-w-0"><p className="font-bold leading-tight">{item.name}</p>{item.description && <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{item.description}</p>}<p className="mt-1 text-lg font-black text-[#d62828]">{formatPKR(item.price)}</p></div>
         {control}
@@ -561,9 +576,9 @@ function ItemCard({ item, qty, closed, onAdd, onChange, badge }: { badge: string
         img.startsWith("/burgers/")
           // full shop poster (4:5): the whole picture fills its box
           // eslint-disable-next-line @next/next/no-img-element
-          ? <img src={img} alt="" loading="lazy" width={112} height={140} className="h-[140px] w-28 shrink-0 rounded-xl object-cover shadow-sm" />
+          ? <img src={img} alt="" loading="lazy" onError={retryImg} width={112} height={140} className="h-[140px] w-28 shrink-0 rounded-xl object-cover shadow-sm" />
           // eslint-disable-next-line @next/next/no-img-element
-          : <img src={img} alt="" loading="lazy" width={96} height={96} className="h-24 w-24 shrink-0 rounded-xl object-contain" />
+          : <img src={img} alt="" loading="lazy" onError={retryImg} width={96} height={96} className="h-24 w-24 shrink-0 rounded-xl object-contain" />
       )}
       <div className="min-w-0 flex-1">
         {badge && <Badge text={badge} className="mb-1" />}
