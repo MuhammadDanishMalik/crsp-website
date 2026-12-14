@@ -544,7 +544,7 @@ function ItemCard({ item, qty, closed, onAdd, onChange, badge }: { badge: string
     <div className="flex items-center gap-3 rounded-2xl border border-zinc-200 bg-white p-3 shadow-sm">
       {img && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={img} alt="" loading="lazy" width={96} height={96} className="h-24 w-24 shrink-0 object-contain" />
+        <img src={img} alt="" loading="lazy" width={96} height={96} className="h-24 w-24 shrink-0 rounded-xl object-contain" />
       )}
       <div className="min-w-0 flex-1">
         {badge && <Badge text={badge} className="mb-1" />}
