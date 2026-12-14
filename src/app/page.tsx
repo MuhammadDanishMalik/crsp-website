@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { deliveryConfig, loadPublicMenu, websiteOrderStatus, popularItemIds } from "@/lib/queries/menu";
 import { SiteHome } from "@/components/site/site-home";
+import { Splash, SPLASH_SCRIPT } from "@/components/site/splash";
 import { redirect } from "next/navigation";
 import { getSession, getTerminalClaims } from "@/lib/auth/session";
 
@@ -41,6 +42,9 @@ export default async function HomePage(props: {
     <>
       {/* Tells Google the site name is "CRSP" and what the shop is (shown in search results). */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSON_LD) }} />
+      {/* opening screen: once per visit (the script skips it before the first paint for a visitor who has seen it) */}
+      <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
+      <Splash />
       <SiteHome popular={popular} menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, extraPerKm: delivery.extraPerKm }} />
     </>
   );
