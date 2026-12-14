@@ -326,7 +326,19 @@ function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onA
           </div>
         </div>
       </div>
+      <TornEdge color="#ffffff" />
     </section>
+  );
+}
+
+/** Torn-paper edge where two colours meet: the next section's paper bites into this one (one small SVG, no image). */
+const TORN = "M0 40 L0 20 L13 16 L22 12 L29 11 L31 16 L33 11 L39 14 L47 15 L59 14 L65 18 L73 14 L87 11 L99 10 L106 6 L119 6 L131 6 L144 8 L156 8 L170 6 L177 6 L184 6 L186 14 L188 6 L198 7 L207 9 L219 8 L234 8 L241 10 L257 13 L267 15 L269 22 L271 15 L274 11 L276 19 L278 11 L282 9 L296 6 L308 10 L322 8 L332 11 L340 8 L348 8 L357 6 L366 7 L379 7 L392 6 L406 10 L416 9 L418 16 L420 9 L422 6 L430 6 L432 11 L434 6 L437 6 L444 10 L451 7 L461 6 L477 6 L484 6 L492 9 L498 14 L506 14 L508 21 L510 14 L522 18 L530 17 L544 17 L553 14 L569 18 L583 20 L595 19 L597 24 L599 19 L603 16 L619 16 L635 20 L643 17 L651 19 L665 18 L679 14 L694 17 L705 14 L715 17 L725 16 L738 13 L745 17 L753 20 L765 18 L773 14 L785 14 L795 18 L804 15 L812 16 L822 12 L832 12 L847 11 L858 11 L864 11 L870 14 L881 16 L890 16 L904 12 L912 10 L923 11 L939 10 L950 10 L960 11 L976 13 L991 10 L1006 14 L1014 13 L1016 19 L1018 13 L1020 15 L1035 11 L1048 8 L1064 6 L1074 6 L1088 6 L1099 6 L1108 8 L1110 15 L1112 8 L1119 6 L1131 6 L1133 15 L1135 6 L1145 11 L1147 17 L1149 11 L1151 14 L1158 13 L1173 10 L1188 11 L1195 7 L1200 7 L1200 40Z";
+function TornEdge({ color, side = "bottom", className = "" }: { color: string; side?: "top" | "bottom"; className?: string }) {
+  return (
+    <svg aria-hidden viewBox="0 0 1200 40" preserveAspectRatio="none"
+      className={`pointer-events-none absolute inset-x-0 z-[1] block h-5 w-full sm:h-7 ${side === "top" ? "-top-px rotate-180" : "-bottom-px"} ${className}`}>
+      <path d={TORN} fill={color} />
+    </svg>
   );
 }
 
@@ -356,7 +368,9 @@ function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[];
   for (const i of items) { if (list.length >= 3) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
   const title = `${display.className} text-xl font-extrabold uppercase leading-tight`;
   return (
-    <section aria-label="Popular right now" className="bg-[#fbf3e8] py-12">
+    <section aria-label="Popular right now" className="relative mt-8 bg-[#fbf3e8] py-14">
+      <TornEdge color="#ffffff" side="top" />
+      <TornEdge color="#ffffff" />
       <div className="mx-auto grid max-w-6xl gap-5 px-4">
         <div className="grid gap-5 md:grid-cols-3">
           {list.slice(0, 3).map((i, n) => {
@@ -431,7 +445,8 @@ function SiteFooter({ links, hours, shop, closed, onOrder }: { links: SocialLink
         </div>
       </div>
 
-      <div className="-mt-20 bg-[#18181b] pt-28 text-sm">
+      <div className="relative -mt-20 bg-[#18181b] pt-28 text-sm">
+        <TornEdge color="#ffffff" side="top" />
         <div className="mx-auto grid max-w-6xl gap-10 px-4 pb-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div>
             <span className="inline-block rounded-2xl bg-white px-3 py-2"><Logo height={34} /></span>

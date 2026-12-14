@@ -51,7 +51,7 @@ export function Splash() {
         .from(q("[data-s=band-bottom]"), { xPercent: 60, opacity: 0, duration: 0.6 }, 0)
         .to(q("[data-s=band-top]"), { backgroundPositionX: "+=224px", duration: 3.8, ease: "none" }, 0.2)
         .to(q("[data-s=band-bottom]"), { backgroundPositionX: "-=224px", duration: 3.8, ease: "none" }, 0.2)
-        .from(q("[data-s=ring]"), { scale: 0, duration: 0.9, ease: "elastic.out(1, 0.55)" }, 0.15)
+        .from(q("[data-s=ring]"), { scale: 0, rotation: -120, duration: 0.9, ease: "elastic.out(1, 0.55)" }, 0.15)
         .fromTo(q("[data-s=dash]"), { rotation: 0 }, { rotation: 240, duration: 4.2, ease: "none" }, 0.15)
         // logo twists and spins in from far away …
         .from(logo, { rotation: -220, rotationY: 160, z: -600, scale: 0.1, opacity: 0, duration: 1.05, ease: "back.out(1.3)" }, 0.3)
@@ -65,15 +65,17 @@ export function Splash() {
         }, 1.4)
         .to(bits, { opacity: 0, duration: 0.5, ease: "power1.in" }, 1.95)
         .fromTo(q("[data-s=shine]"), { backgroundPosition: "150% 0" }, { backgroundPosition: "-50% 0", duration: 0.8, ease: "power2.inOut" }, 1.75)
-        // gentle 3D sway while the words arrive
-        .to(logo, { rotationY: 18, rotationX: -6, rotation: -3, duration: 0.6, ease: "sine.inOut", yoyo: true, repeat: 1 }, 2.15)
-        .from(q("[data-s=word]"), { y: -60, opacity: 0, rotation: (i: number) => [-18, 14, -10][i] ?? 0, scale: 1.6, duration: 0.6, stagger: 0.2, ease: "bounce.out" }, 1.6)
+        // a full 3D twirl, then a little twist back and forth while the words spin in
+        .to(logo, { rotationY: "+=360", duration: 0.9, ease: "power2.inOut" }, 2.0)
+        .to(logo, { rotation: -6, duration: 0.25, ease: "sine.inOut", yoyo: true, repeat: 3 }, 2.9)
+        .from(q("[data-s=word]"), { y: -50, opacity: 0, rotationY: -270, rotation: (i: number) => [-25, 20, -15][i] ?? 0, scale: 1.5, duration: 0.75, stagger: 0.2, ease: "back.out(1.8)" }, 1.6)
         .from(q("[data-s=place]"), { opacity: 0, letterSpacing: "0.6em", duration: 0.6 }, 2.35)
-        .fromTo(q("[data-s=bar]"), { scaleX: 0 }, { scaleX: 1, duration: 3.4, ease: "power1.inOut" }, 0.2)
         // exit: logo spins away and a circle closes onto the site
-        .to(logo, { rotation: 25, scale: 1.35, opacity: 0, duration: 0.45, ease: "back.in(1.6)" }, 3.65)
-        .to(q("[data-s=fade]"), { opacity: 0, y: 20, duration: 0.35 }, 3.65)
-        .fromTo(el, { clipPath: "circle(150% at 50% 50%)" }, { clipPath: "circle(0% at 50% 50%)", duration: 0.7, ease: "power3.in" }, 3.8);
+        .to(logo, { rotation: 200, rotationY: 90, scale: 0.2, opacity: 0, duration: 0.55, ease: "back.in(1.4)" }, 3.75)
+        .to(q("[data-s=word]"), { rotation: (i: number) => [-90, 0, 90][i] ?? 0, y: (i: number) => [40, 60, 40][i] ?? 0, opacity: 0, duration: 0.4, stagger: 0.05, ease: "power2.in" }, 3.7)
+        .to(q("[data-s=place]"), { opacity: 0, duration: 0.3 }, 3.7)
+        .to(q("[data-s=ring]"), { rotation: 180, scale: 0.6, duration: 0.6, ease: "power2.in" }, 3.75)
+        .fromTo(el, { clipPath: "circle(150% at 50% 50%)" }, { clipPath: "circle(0% at 50% 50%)", duration: 0.7, ease: "power3.in" }, 3.95);
       tl.current = t;
       if (stage) { stage.style.animation = "none"; stage.style.visibility = "visible"; } // shown only now, already at the start positions
     }).catch(done);
@@ -106,11 +108,10 @@ export function Splash() {
           style={{ WebkitMaskImage: "url(/brand/crsp-logo.png)", maskImage: "url(/brand/crsp-logo.png)", WebkitMaskSize: "100% 100%", maskSize: "100% 100%", background: "linear-gradient(105deg, transparent 40%, rgba(255,255,255,.85) 50%, transparent 60%) 150% 0 / 250% 100% no-repeat" }} />
       </div>
       <div data-s="fade" className="relative mt-8 flex flex-col items-center">
-        <p className="flex gap-2 text-2xl font-black tracking-tight sm:text-3xl" aria-label={TAGLINE}>
+        <p className="flex gap-2 text-2xl font-black tracking-tight [perspective:500px] sm:text-3xl" aria-label={TAGLINE}>
           {WORDS.map(([w, c]) => <span key={w} data-s="word" aria-hidden className="inline-block" style={{ color: c }}>{w}</span>)}
         </p>
         <p data-s="place" className="mt-2 text-xs font-bold uppercase tracking-[0.25em] text-[#e30f22]">Watta Khail Chowk · Mianwali</p>
-        <div className="mt-6 h-1.5 w-40 overflow-hidden rounded-full bg-zinc-200"><div data-s="bar" className="h-full origin-left rounded-full bg-[#e30f22]" /></div>
       </div>
       </div>
     </div>
