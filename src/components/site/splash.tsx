@@ -3,16 +3,18 @@ import Image from "next/image";
 import { useEffect, useRef } from "react";
 
 /**
- * Website opening screen (about 2.5 s, once per visit): the CRSP logo turns in in 3D, a shine runs over it, then the
- * screen slides up. Server-rendered so it covers the page from the first paint. Never blocks the site: tap to skip,
- * reduced-motion users get a short fade, and if script never runs a CSS timer hides it after 4 s.
+ * Website opening screen (about 4.5 s, once per visit): the CRSP logo twists in in 3D, lands with a smash and a burst,
+ * a shine runs over it, the words drop in, then a circle closes onto the site. Server-rendered so it covers the page from the first paint. Never blocks the site: tap to skip,
+ * reduced-motion users get a short fade, and if script never runs a CSS timer hides it after 6 s.
  * GSAP is loaded only here (website home), never on the till screens.
  */
 export const SPLASH_SEEN = "crsp.splash.seen";
 /** Runs before the page paints: a visitor who already saw it this visit goes straight to the menu. */
 export const SPLASH_SCRIPT = `try{if(sessionStorage.getItem("${SPLASH_SEEN}"))document.documentElement.classList.add("crsp-splash-seen")}catch(e){}`;
 
-const TAGLINE = "Crispy. Fresh. Hot.";
+const WORDS = [["Crispy.", "#18181b"], ["Fresh.", "#e30f22"], ["Hot.", "#18181b"]] as const;
+const TAGLINE = WORDS.map((w) => w[0]).join(" ");
+const BITS = ["#e30f22", "#fbbf24", "#e30f22", "#f97316", "#fde68a", "#e30f22", "#fbbf24", "#b91c1c", "#f97316", "#e30f22", "#fbbf24", "#fde68a", "#e30f22", "#f97316"];
 const CHECKER = "repeating-conic-gradient(#e30f22 0 25%, transparent 0 50%) 0 0 / 28px 28px";
 
 export function Splash() {
@@ -40,20 +42,38 @@ export function Splash() {
       if (cancelled) return;
       el.style.animation = "none"; // the script runs: the CSS safety timers are not needed
       const stage = el.querySelector<HTMLElement>("[data-s=stage]");
-      gsap.set(q("[data-s=logo3d]"), { transformPerspective: 900, transformOrigin: "50% 50%" });
+      const logo = q("[data-s=logo3d]"), bits = q("[data-s=bit]");
+      gsap.set(logo, { transformPerspective: 900, transformOrigin: "50% 60%" });
       const t = gsap.timeline({ defaults: { ease: "power3.out" }, onComplete: done });
-      t.from(q("[data-s=band-top]"), { xPercent: -100, duration: 0.6 }, 0)
-        .from(q("[data-s=band-bottom]"), { xPercent: 100, duration: 0.6 }, 0)
-        .from(q("[data-s=ring]"), { scale: 0.2, opacity: 0, duration: 0.8, ease: "expo.out" }, 0.1)
-        .from(q("[data-s=logo3d]"), { rotationY: -110, rotationX: 28, z: -500, scale: 0.35, opacity: 0, duration: 1, ease: "back.out(1.5)" }, 0.15)
-        .to(q("[data-s=logo3d]"), { rotationY: 14, rotationX: -8, duration: 0.45, ease: "sine.inOut", yoyo: true, repeat: 1 }, 1.05)
-        .fromTo(q("[data-s=shine]"), { backgroundPosition: "150% 0" }, { backgroundPosition: "-50% 0", duration: 0.75, ease: "power2.inOut" }, 1.05)
-        .from(q("[data-s=char]"), { y: 18, opacity: 0, rotationX: -90, duration: 0.45, stagger: 0.035 }, 0.75)
-        .from(q("[data-s=place]"), { opacity: 0, y: 8, duration: 0.4 }, 1.1)
-        .fromTo(q("[data-s=bar]"), { scaleX: 0 }, { scaleX: 1, duration: 1.9, ease: "power1.inOut" }, 0.1)
-        .to(q("[data-s=logo3d]"), { scale: 1.12, opacity: 0, z: 200, duration: 0.4, ease: "power2.in" }, 2.05)
-        .to(q("[data-s=fade]"), { opacity: 0, duration: 0.3 }, 2.05)
-        .to(el, { yPercent: -100, duration: 0.55, ease: "power3.inOut" }, 2.2);
+      // backdrop: sunburst turning the whole time, check strips sliding in and then scrolling opposite ways
+      t.fromTo(q("[data-s=rays]"), { rotation: -20, opacity: 0, scale: 0.6 }, { rotation: 50, opacity: 1, scale: 1, duration: 4.4, ease: "none" }, 0)
+        .from(q("[data-s=band-top]"), { xPercent: -60, opacity: 0, duration: 0.6 }, 0)
+        .from(q("[data-s=band-bottom]"), { xPercent: 60, opacity: 0, duration: 0.6 }, 0)
+        .to(q("[data-s=band-top]"), { backgroundPositionX: "+=224px", duration: 3.8, ease: "none" }, 0.2)
+        .to(q("[data-s=band-bottom]"), { backgroundPositionX: "-=224px", duration: 3.8, ease: "none" }, 0.2)
+        .from(q("[data-s=ring]"), { scale: 0, duration: 0.9, ease: "elastic.out(1, 0.55)" }, 0.15)
+        .fromTo(q("[data-s=dash]"), { rotation: 0 }, { rotation: 240, duration: 4.2, ease: "none" }, 0.15)
+        // logo twists and spins in from far away …
+        .from(logo, { rotation: -220, rotationY: 160, z: -600, scale: 0.1, opacity: 0, duration: 1.05, ease: "back.out(1.3)" }, 0.3)
+        // … lands with a smash (squash and spring back) and a burst of crumbs
+        .to(logo, { scaleY: 0.78, scaleX: 1.16, duration: 0.12, ease: "power2.in" }, 1.35)
+        .to(logo, { scaleY: 1, scaleX: 1, duration: 0.7, ease: "elastic.out(1.1, 0.35)" }, 1.47)
+        .fromTo(bits, { x: 0, y: 0, scale: 0, opacity: 1 }, {
+          x: (i: number) => Math.cos((i / bits.length) * Math.PI * 2 + 0.3) * (150 + (i % 3) * 45),
+          y: (i: number) => Math.sin((i / bits.length) * Math.PI * 2 + 0.3) * (110 + (i % 4) * 30),
+          scale: (i: number) => 0.6 + (i % 3) * 0.35, rotation: (i: number) => (i % 2 ? 180 : -180), duration: 0.9, ease: "expo.out",
+        }, 1.4)
+        .to(bits, { opacity: 0, duration: 0.5, ease: "power1.in" }, 1.95)
+        .fromTo(q("[data-s=shine]"), { backgroundPosition: "150% 0" }, { backgroundPosition: "-50% 0", duration: 0.8, ease: "power2.inOut" }, 1.75)
+        // gentle 3D sway while the words arrive
+        .to(logo, { rotationY: 18, rotationX: -6, rotation: -3, duration: 0.6, ease: "sine.inOut", yoyo: true, repeat: 1 }, 2.15)
+        .from(q("[data-s=word]"), { y: -60, opacity: 0, rotation: (i: number) => [-18, 14, -10][i] ?? 0, scale: 1.6, duration: 0.6, stagger: 0.2, ease: "bounce.out" }, 1.6)
+        .from(q("[data-s=place]"), { opacity: 0, letterSpacing: "0.6em", duration: 0.6 }, 2.35)
+        .fromTo(q("[data-s=bar]"), { scaleX: 0 }, { scaleX: 1, duration: 3.4, ease: "power1.inOut" }, 0.2)
+        // exit: logo spins away and a circle closes onto the site
+        .to(logo, { rotation: 25, scale: 1.35, opacity: 0, duration: 0.45, ease: "back.in(1.6)" }, 3.65)
+        .to(q("[data-s=fade]"), { opacity: 0, y: 20, duration: 0.35 }, 3.65)
+        .fromTo(el, { clipPath: "circle(150% at 50% 50%)" }, { clipPath: "circle(0% at 50% 50%)", duration: 0.7, ease: "power3.in" }, 3.8);
       tl.current = t;
       if (stage) { stage.style.animation = "none"; stage.style.visibility = "visible"; } // shown only now, already at the start positions
     }).catch(done);
@@ -65,13 +85,20 @@ export function Splash() {
   return (
     <div ref={root} id="crsp-splash" role="presentation" onClick={skip}
       className="fixed inset-0 z-[100] cursor-pointer overflow-hidden bg-[#fbf5ea] [.crsp-splash-seen_&]:hidden"
-      style={{ animation: "crsp-splash-safety 0s linear 4s forwards" }}>
+      style={{ animation: "crsp-splash-safety 0s linear 6s forwards" }}>
       <style>{`@keyframes crsp-splash-safety{to{visibility:hidden;pointer-events:none}}@keyframes crsp-splash-show{to{visibility:visible}}`}</style>
       {/* hidden until GSAP has put everything at its start position (no jump); shown anyway after 1.2 s without script */}
       <div data-s="stage" className="absolute inset-0 flex flex-col items-center justify-center" style={{ visibility: "hidden", animation: "crsp-splash-show 0s linear 1.2s forwards" }}>
+      <div data-s="rays" aria-hidden className="absolute left-1/2 top-1/2 -ml-[80vmax] -mt-[80vmax] h-[160vmax] w-[160vmax] rounded-full"
+        style={{ background: "repeating-conic-gradient(#fff3d6 0 7.5deg, transparent 7.5deg 15deg)", WebkitMaskImage: "radial-gradient(circle, #000 20%, transparent 62%)", maskImage: "radial-gradient(circle, #000 20%, transparent 62%)" }} />
       <div data-s="band-top" className="absolute inset-x-0 top-[9%] h-14" style={{ background: CHECKER }} />
       <div data-s="band-bottom" className="absolute inset-x-0 bottom-[9%] h-14" style={{ background: CHECKER, backgroundPosition: "14px 0" }} />
-      <div data-s="ring" className="absolute h-[min(78vw,420px)] w-[min(78vw,420px)] rounded-full border-[10px] border-[#e30f22]/10 bg-white/70" />
+      <div data-s="ring" className="absolute flex h-[min(80vw,440px)] w-[min(80vw,440px)] items-center justify-center rounded-full bg-white/80 shadow-[0_10px_30px_rgba(227,15,34,.10)]">
+        <div data-s="dash" className="absolute inset-2 rounded-full border-[3px] border-dashed border-[#e30f22]/35" />
+      </div>
+      <div aria-hidden className="absolute left-1/2 top-1/2">
+        {BITS.map((c, i) => <span key={i} data-s="bit" className={`absolute -ml-1.5 -mt-1.5 block h-3 ${i % 3 ? "w-3 rounded-full" : "w-2 rounded-sm"}`} style={{ background: c, opacity: 0 }} />)}
+      </div>
       <div data-s="logo3d" className="relative w-[min(70vw,360px)]">
         <Image src="/brand/crsp-logo.png" alt="CRSP" width={720} height={337} priority sizes="(max-width: 520px) 70vw, 360px"
           className="h-auto w-full select-none" style={{ filter: "drop-shadow(0 3px 0 #a80b19) drop-shadow(0 6px 0 #7d0812) drop-shadow(0 14px 10px rgba(80,0,0,.18))" }} />
@@ -79,8 +106,8 @@ export function Splash() {
           style={{ WebkitMaskImage: "url(/brand/crsp-logo.png)", maskImage: "url(/brand/crsp-logo.png)", WebkitMaskSize: "100% 100%", maskSize: "100% 100%", background: "linear-gradient(105deg, transparent 40%, rgba(255,255,255,.85) 50%, transparent 60%) 150% 0 / 250% 100% no-repeat" }} />
       </div>
       <div data-s="fade" className="relative mt-8 flex flex-col items-center">
-        <p className="flex text-2xl font-black tracking-tight text-zinc-900 [perspective:400px] sm:text-3xl" aria-label={TAGLINE}>
-          {[...TAGLINE].map((c, i) => <span key={i} data-s="char" aria-hidden className="inline-block whitespace-pre">{c}</span>)}
+        <p className="flex gap-2 text-2xl font-black tracking-tight sm:text-3xl" aria-label={TAGLINE}>
+          {WORDS.map(([w, c]) => <span key={w} data-s="word" aria-hidden className="inline-block" style={{ color: c }}>{w}</span>)}
         </p>
         <p data-s="place" className="mt-2 text-xs font-bold uppercase tracking-[0.25em] text-[#e30f22]">Watta Khail Chowk · Mianwali</p>
         <div className="mt-6 h-1.5 w-40 overflow-hidden rounded-full bg-zinc-200"><div data-s="bar" className="h-full origin-left rounded-full bg-[#e30f22]" /></div>
