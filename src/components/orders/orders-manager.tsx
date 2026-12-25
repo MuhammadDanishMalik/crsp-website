@@ -104,6 +104,8 @@ type Props = {
   context?: "pos" | "admin";
   /** label of the chosen date range (admin): the cards and charts then cover all loaded orders */
   period?: string | null;
+  /** last business day of the chosen range (YYYY-MM-DD): a range that ends before today gets no live refresh */
+  liveUntil?: string | null;
 };
 
 const CHANNEL_COLORS = {
@@ -136,7 +138,7 @@ function formatTimeAgo(isoString: string): string {
 /** Phone digits in the local form (0300…), so any way of typing a number finds the order. */
 const localPhone = (v: string) => { const d = v.replace(/\D/g, ""); return d.startsWith("92") ? `0${d.slice(2)}` : d.length === 10 && d.startsWith("3") ? `0${d}` : d; };
 
-export function OrdersManager({ orders: loaded, can, reasons, context = "pos", period = null }: Props) {
+export function OrdersManager({ orders: loaded, can, reasons, context = "pos", period = null, liveUntil = null }: Props) {
   // An order from an earlier business day that nobody marked done in the kitchen is shown as Completed (it was served and paid),
   // like the completed ones next to it; today's orders keep their live kitchen state.
   const orders = useMemo(() => {
@@ -158,16 +160,31 @@ export function OrdersManager({ orders: loaded, can, reasons, context = "pos", p
   const [pendingTransition, startTransition] = useTransition();
 
   // Real-time synchronization: new/changed orders arrive as events; the slow poll is only a safety net. A hidden tab does not redraw.
+  // Each refresh downloads the whole list again, so on a busy day (every order sends several events) refreshes are spaced out:
+  // at least 15 s apart for the latest orders, 60 s for a range that includes today, never for past days (they do not change).
+  const live = !period || !liveUntil || liveUntil >= businessDate();
+  const gap = period ? 60_000 : 15_000;
   const stale = useRef(false);
-  useBranchEvents(() => {
-    if (document.hidden) { stale.current = true; return; }
-    startTransition(() => router.refresh());
-  }, 90_000);
+  const lastRefresh = useRef(0);
+  const trailing = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshSoon = useRef<() => void>(() => {});
   useEffect(() => {
-    const back = () => { if (!document.hidden && stale.current) { stale.current = false; startTransition(() => router.refresh()); } };
+    if (!lastRefresh.current) lastRefresh.current = Date.now(); // the page was just loaded
+    refreshSoon.current = () => {
+      if (!live) return;
+      if (document.hidden) { stale.current = true; return; }
+      const wait = gap - (Date.now() - lastRefresh.current);
+      if (wait > 0) { if (!trailing.current) trailing.current = setTimeout(() => { trailing.current = null; refreshSoon.current(); }, wait); return; }
+      lastRefresh.current = Date.now();
+      startTransition(() => router.refresh());
+    };
+  }, [live, gap, router, startTransition]);
+  useBranchEvents(() => refreshSoon.current(), 90_000);
+  useEffect(() => {
+    const back = () => { if (!document.hidden && stale.current) { stale.current = false; refreshSoon.current(); } };
     document.addEventListener("visibilitychange", back);
-    return () => document.removeEventListener("visibilitychange", back);
-  }, [router, startTransition]);
+    return () => { document.removeEventListener("visibilitychange", back); if (trailing.current) clearTimeout(trailing.current); };
+  }, []);
 
   const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
     setFeedback({ message, type });

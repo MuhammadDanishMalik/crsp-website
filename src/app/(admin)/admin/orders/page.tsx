@@ -7,7 +7,7 @@ import { businessDate } from "@/lib/domain/dates";
 import { firstOrderDate } from "@/lib/queries/dashboard";
 
 const day = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-const MAX_IN_RANGE = 5000;
+const MAX_IN_RANGE = 1500; // more than this makes the page heavy on the shop PC (totals for long ranges: Dashboard)
 
 const VOID_REASONS = [
   "Customer changed mind",
@@ -29,12 +29,12 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
   const session = await requireSession({ kind: "admin" });
   const sp = await searchParams;
   const { ids } = await resolveBranchIds(session, typeof sp.branch === "string" ? sp.branch : null);
-  // No range: the newest 500 (as before). With ?from=&to=: every order of those days, back to the very first one.
+  // No range: the newest 200. With ?from=&to=: every order of those days, back to the very first one.
   let from = day(sp.from), to = day(sp.to);
   if (from && !to) to = from;
   if (from && to && from > to) [from, to] = [to, from];
   const today = businessDate();
-  const [orders, firstDay] = await Promise.all([loadManageableOrders(ids, from && to ? MAX_IN_RANGE : 500, from && to ? { from, to } : undefined), firstOrderDate(ids)]);
+  const [orders, firstDay] = await Promise.all([loadManageableOrders(ids, from && to ? MAX_IN_RANGE : 200, from && to ? { from, to } : undefined), firstOrderDate(ids)]);
   const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   const period = from && to ? (from === to ? nice(from) : `${nice(from)} – ${nice(to)}`) : null;
 
@@ -48,15 +48,16 @@ export default async function AdminOrdersPage({ searchParams }: PageProps<"/admi
       </div>
 
       <div className="mb-4 space-y-2">
-        <DateRangeBar from={from} to={to} today={today} firstDay={firstDay ?? today} latest="Latest 500" />
+        <DateRangeBar from={from} to={to} today={today} firstDay={firstDay ?? today} latest="Latest" />
         <p className="text-xs text-muted">
-          {period ? `${orders.length} orders · ${period}` : "Showing the newest 500 orders. Choose dates above to see any day, back to the first order."}
-          {orders.length >= MAX_IN_RANGE && " (only the newest 5,000: choose a shorter range to see older ones)"}
+          {period ? `${orders.length} orders · ${period}` : "Showing the newest 200 orders. Choose dates above to see any day, back to the first order."}
+          {orders.length >= MAX_IN_RANGE && " (only the newest 1,500: choose a shorter range to see older ones. Totals for any range: Dashboard)"}
         </p>
       </div>
       <OrdersManager
         key={period ?? "latest"}
         period={period}
+        liveUntil={to}
         orders={orders}
         can={{
           void: session.can("order.void"),
