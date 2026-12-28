@@ -3,14 +3,14 @@
  * payment (transaction ID + screenshot) and accepts it.
  */
 export type PayAccount = {
-  key: "easypaisa" | "meezan";
+  key: "ubl";
   /** payment_method stored on the payment row */
   method: "easypaisa" | "bank_transfer";
   label: string;
   logo: string;
-  title: string; // account title
-  number: string; // what the customer sends to
-  numberLabel: string;
+  title?: string; // account title (shown only when known)
+  number?: string; // account number, if different from the IBAN
+  numberLabel?: string;
   tillId?: string;
   iban?: string;
   qr?: string;
@@ -18,15 +18,11 @@ export type PayAccount = {
   refLabel: string;
 };
 
+// Only the main bank is offered on the website (Easypaisa and Meezan were taken off: limits).
 export const PAY_ACCOUNTS: PayAccount[] = [
   {
-    key: "easypaisa", method: "easypaisa", label: "Easypaisa", logo: "/pay/easypaisa.png",
-    title: "Muhammad Shoaib", number: "0315 5839555", numberLabel: "Easypaisa account", tillId: "999574303", qr: "/pay/easypaisa-qr.png",
-    refLabel: "Transaction ID (TID) from your Easypaisa message",
-  },
-  {
-    key: "meezan", method: "bank_transfer", label: "Meezan Bank", logo: "/pay/meezan.png",
-    title: "CRSP", number: "80010116705076", numberLabel: "Meezan Bank account number (Mianwali Branch)", iban: "PK40MEZN0080010116705076",
+    key: "ubl", method: "bank_transfer", label: "UBL Bank", logo: "/pay/ubl.png",
+    iban: "PK95UNIL0109000408873673",
     refLabel: "Transaction / reference ID from your bank app",
   },
 ];

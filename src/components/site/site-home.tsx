@@ -631,7 +631,7 @@ function PickModal({ item, onClose, onAdd }: { item: PosItem; onClose: () => voi
 }
 
 function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number; id?: string; paidWith?: string }) => void }) {
-  // How the customer pays: cash on delivery (as always) or sending the money first (Easypaisa …), which staff check before accepting.
+  // How the customer pays: cash on delivery (as always) or sending the money first (UBL bank transfer), which staff check before accepting.
   const [payWith, setPayWith] = useState<"cod" | PayAccount["key"]>("cod");
   const [payRef, setPayRef] = useState("");
   const [proof, setProof] = useState<{ url?: string; preview?: string; busy?: boolean; error?: string }>({});
@@ -746,7 +746,7 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
 
 const PENDING_KEY = "crsp.site.paidOrder";
 
-/** Cash on delivery, or pay first by Easypaisa (QR / number / Till ID) or Meezan Bank (account / IBAN) and send the transaction ID + screenshot. */
+/** Cash on delivery, or pay first by bank transfer to UBL (IBAN) and send the transaction ID + screenshot. */
 function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, setProof }: {
   amount: number; payWith: string; setPayWith: (k: "cod" | PayAccount["key"]) => void; payRef: string; setPayRef: (v: string) => void;
   proof: { url?: string; preview?: string; busy?: boolean; error?: string }; setProof: (p: { url?: string; preview?: string; busy?: boolean; error?: string }) => void;
@@ -771,7 +771,7 @@ function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, 
   return (
     <div className="space-y-3 rounded-2xl border border-zinc-200 p-3">
       <p className="font-bold">How will you pay?</p>
-      <div className="grid grid-cols-2 gap-2 [&>button:first-child]:col-span-2">
+      <div className="grid grid-cols-2 gap-2">
         {option("cod", "Cash on delivery")}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {PAY_ACCOUNTS.map((a) => <span key={a.key} className="contents">{option(a.key, <><img src={a.logo} alt="" width={24} height={24} className="h-6 w-6" />{a.label}</>)}</span>)}
@@ -784,13 +784,14 @@ function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, 
             <img src={acct.qr} alt={`${acct.label} QR code`} width={208} height={208} className="mx-auto h-52 w-52 rounded-lg bg-white" />
           )}
           <dl className="space-y-1.5">
-            {[[acct.numberLabel, acct.number], ...(acct.tillId ? [["Till ID", acct.tillId]] : []), ...(acct.iban ? [["IBAN", acct.iban]] : [])].map(([k, v]) => (
+            {[...(acct.number ? [[acct.numberLabel ?? "Account number", acct.number]] : []), ...(acct.tillId ? [["Till ID", acct.tillId]] : []), ...(acct.iban ? [["IBAN", acct.iban]] : [])].map(([k, v]) => (
               <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
                 <div><dt className="text-xs text-zinc-500">{k}</dt><dd className="font-mono text-base font-bold">{v}</dd></div>
                 <button type="button" onClick={() => copy(v)} className="rounded-full border border-zinc-300 px-3 py-1 text-xs font-bold">{copied === v ? "Copied" : "Copy"}</button>
               </div>
             ))}
-            <div className="rounded-lg bg-white px-3 py-2"><dt className="text-xs text-zinc-500">Account name</dt><dd className="font-bold">{acct.title}</dd></div>
+            {acct.title && <div className="rounded-lg bg-white px-3 py-2"><dt className="text-xs text-zinc-500">Account name</dt><dd className="font-bold">{acct.title}</dd></div>}
+            <div className="rounded-lg bg-white px-3 py-2"><dt className="text-xs text-zinc-500">Bank</dt><dd className="font-bold">{acct.label}</dd></div>
           </dl>
           <p className="text-base font-bold">2. Tell us the payment</p>
           <input className="h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 font-mono outline-none focus:border-[#d62828]" placeholder={acct.refLabel}
