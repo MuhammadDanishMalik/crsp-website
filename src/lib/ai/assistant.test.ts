@@ -232,6 +232,12 @@ describe("spending guards", () => {
     const said = ["Card laga diya hai.", "Abhi card nahi bana. Kitne kilo?"], f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(200, { content: said.shift() ?? "?" }));
     expect((await ask()).reply).toBe("Abhi card nahi bana. Kitne kilo?"); expect(f).toHaveBeenCalledTimes(2); f.mockRestore();
   });
+  it("thinks less when there was no room left, once", async () => {
+    const cut = () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: "", tool_calls: [{ id: "1", type: "function", function: { name: "menu", arguments: "{" } }] } }] })), said = [cut(), reply(200, { content: "Theek hai." })];
+    const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => said.shift() ?? cut());
+    expect((await ask()).reply).toBe("Theek hai."); expect(f).toHaveBeenCalledTimes(2); expect(JSON.parse(String(f.mock.calls[1][1]!.body)).reasoning_effort).toBe("low");
+    await expect(ask()).rejects.toThrow(/too long/); expect(f).toHaveBeenCalledTimes(4); f.mockRestore();
+  });
   it("never makes more than 9 calls for one question", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(200, { content: "", tool_calls: [{ id: "1", type: "function", function: { name: "menu", arguments: "{}" } }] }));
     await ask(); expect(f).toHaveBeenCalledTimes(9); f.mockRestore();

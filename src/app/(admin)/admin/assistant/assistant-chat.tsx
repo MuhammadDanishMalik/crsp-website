@@ -91,7 +91,7 @@ export function AssistantChat({ starters, findings, missing, weather, branch, me
     if (asked) asked.scrollIntoView({ block: "start" }); else end.current?.scrollIntoView({ block: "end" });
   }, [count, busy, steps]); // not on every change of a card: that would pull the page away from what was just approved
 
-  async function attach(list: FileList | null) {
+  async function attach(list: FileList | File[] | null) {
     setNote("");
     const next = [...files];
     for (const f of Array.from(list ?? [])) {
@@ -102,9 +102,9 @@ export function AssistantChat({ starters, findings, missing, weather, branch, me
         } else if (/\.(csv|txt)$/i.test(f.name) || f.type === "text/csv") {
           const t = await f.text();
           if (t.length > MAX_CSV) { setNote(`${f.name} is too long. Split it into smaller files.`); continue; }
-          if (next.some((x) => x.text !== undefined)) { setNote("One CSV file at a time"); continue; }
+          if (next.some((x) => x.text !== undefined)) { setNote("One text or CSV file at a time"); continue; }
           next.push({ name: f.name, text: t });
-        } else setNote("Only photos and CSV files");
+        } else setNote("Only photos, text and CSV files");
       } catch { setNote(`${f.name} could not be opened`); }
     }
     setFiles(next);
@@ -193,12 +193,18 @@ export function AssistantChat({ starters, findings, missing, weather, branch, me
       {note && <p role="alert" className="mb-2 text-sm text-danger">{note}</p>}
       {files.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{files.map((f, i) => <button key={i} onClick={() => setFiles(files.filter((_, k) => k !== i))} className="flex min-h-9 items-center gap-2 rounded-lg bg-surface-2 px-3 text-sm" aria-label={`Remove ${f.name}`}>{f.name} <X size={14} /></button>)}</div>}
       <form onSubmit={(e) => { e.preventDefault(); void send(); }} className="rounded-3xl border border-border bg-surface p-2 shadow-sm focus-within:border-muted">
-        <input ref={picker} type="file" accept="image/*,.csv,text/csv" multiple hidden onChange={(e) => void attach(e.target.files)} />
+        <input ref={picker} type="file" accept="image/*,.csv,.txt,text/csv,text/plain" multiple hidden onChange={(e) => void attach(e.target.files)} />
         <textarea ref={box} dir="auto" rows={1} value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} placeholder="Ask, or tell it what to change" aria-label="Your question"
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
+          onPaste={(e) => { // a long text does not fit in the box: it goes along as a file
+            const t = e.clipboardData.getData("text/plain");
+            if (t.length < 3000) return;
+            e.preventDefault();
+            void attach([new File([t], "Pasted text.txt", { type: "text/plain" })]);
+          }}
           className="block max-h-40 min-h-11 w-full resize-none bg-transparent px-3 py-2.5 [field-sizing:content] placeholder:text-muted focus:outline-none" />
         <div className="flex items-center gap-2">
-          <button type="button" onClick={() => picker.current?.click()} disabled={busy} title="Photo of a bill, or CSV" aria-label="Attach a photo or CSV" className="grid size-11 place-items-center rounded-full bg-surface-2 hover:bg-border"><Paperclip size={18} /></button>
+          <button type="button" onClick={() => picker.current?.click()} disabled={busy} title="Photo of a bill, text or CSV" aria-label="Attach a photo, text or CSV" className="grid size-11 place-items-center rounded-full bg-surface-2 hover:bg-border"><Paperclip size={18} /></button>
           <MicButton disabled={busy || !!problem} onProblem={setNote} onText={(t) => { setText((x) => (x.trim() ? `${x.trimEnd()} ${t}` : t).slice(0, 4000)); box.current?.focus(); }} />
           <span className="flex-1" />
           <button type="submit" disabled={busy || !!problem || (!text.trim() && !files.length)} aria-label="Send" className="grid size-11 place-items-center rounded-full bg-brand text-brand-fg"><Send size={18} /></button>

@@ -3,7 +3,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }));
 vi.mock("@/lib/auth/session", () => ({}));
 import { weekdays } from "./agent";
-import { blocks, plain } from "./format";
+import { blocks, oneScript, plain } from "./format";
 
 it("knows the weekday of every day around today", () => { expect(weekdays("2026-12-30", 0, 3)).toBe("Wed 2026-12-30, Thu 2026-12-31, Fri 2027-01-01"); });
 describe("the shape of an answer", () => {
@@ -19,4 +19,10 @@ describe("the shape of an answer", () => {
     expect(blocks("آج 5 آرڈر ہوئے۔")).toEqual([{ t: "text", text: "آج 5 آرڈر ہوئے۔" }]);
   });
   it("is free of marks in the PDF", () => { expect(plain("## A\n- **B:** c\n| x | y |\n|-|-|\n| 1 | 2 |")).toBe("A\n• B: c\nx  ·  y\n1  ·  2"); });
+});
+
+it("spells a stray Hindi word in Roman, and leaves a Hindi or Urdu answer alone", () => {
+  expect(oneScript("Aakhri 7 din ki औसत Rs 86,785 roz rahi, aur ki औsat bhi.")).toBe("Aakhri 7 din ki ausat Rs 86,785 roz rahi, aur ki ausat bhi.");
+  expect(oneScript("Roz ki sale ka हिसाब theek hai, magar बाक़ी kharcha record mein nahi hai.")).toBe("Roz ki sale ka hisab theek hai, magar baqi kharcha record mein nahi hai.");
+  for (const t of ["आज की सेल Rs 90,000 रही", "آج کی سیل 90,000 رہی", "No change: café"]) expect(oneScript(t)).toBe(t);
 });

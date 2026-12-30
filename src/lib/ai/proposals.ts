@@ -55,6 +55,7 @@ const change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("website_popular"), itemIds: z.array(id).max(3) }),
   z.object({ kind: z.literal("remember"), fact: z.string().min(3).max(300) }),
   z.object({ kind: z.literal("forget"), memoryId: id }),
+  z.object({ kind: z.literal("shop_notes"), name: z.string().max(120), text: z.string().max(30_000) }), // empty text = taken away
 ]);
 export type Change = z.infer<typeof change>;
 export type Card = { id: string; title: string; lines: string[]; warnings: string[]; /** the new photo, to look at before Approve */ image?: string };
@@ -62,7 +63,7 @@ export type Card = { id: string; title: string; lines: string[]; warnings: strin
 export const NEEDS: Record<Change["kind"], Permission> = {
   opening_stock: "inventory.adjust", stock_count: "inventory.adjust", wastage: "inventory.wastage", purchase: "purchasing.manage",
   menu_show: "menu.manage", menu_sold_out: "menu.availability", sadqa_percent: "sadqa.manage", menu_price: "menu.price", menu_item: "menu.manage", expense: "expense.create",
-  menu_edit: "menu.manage", menu_category: "menu.manage", recipe: "inventory.recipes", cost_price: "inventory.adjust", ingredient: "inventory.adjust", supplier_payment: "purchasing.pay_supplier", sadqa_given: "sadqa.manage", website_orders: "settings.business", order_cancel: "order.void", remove_dummy: "money.view", website_photo: "menu.manage", website_popular: "menu.manage", remember: "dashboard.view", forget: "dashboard.view",
+  menu_edit: "menu.manage", menu_category: "menu.manage", recipe: "inventory.recipes", cost_price: "inventory.adjust", ingredient: "inventory.adjust", supplier_payment: "purchasing.pay_supplier", sadqa_given: "sadqa.manage", website_orders: "settings.business", order_cancel: "order.void", remove_dummy: "money.view", website_photo: "menu.manage", website_popular: "menu.manage", remember: "dashboard.view", forget: "dashboard.view", shop_notes: "settings.business",
 };
 const LIFE_MS = 30 * 60_000;
 
@@ -216,6 +217,7 @@ async function apply(session: Session, c: Change): Promise<R> {
       return failed.length ? { ok: false, error: `${ok} removed. Not removed: ${failed.slice(0, 5).join("; ")}` } : done(`${ok} removed.`);
     }
     case "remember": await audit(session, { action: "ai.memory", entity: "ai_memory", entityId: session.branchId, after: { fact: c.fact } }); return done("Remembered.");
+    case "shop_notes": await audit(session, { action: "ai.notes", entity: "ai_notes", entityId: session.branchId, after: { name: c.name, text: c.text } }); return done(c.text ? "Learned. It is used from the next question on." : "The notes are taken away.");
     case "forget": await audit(session, { action: "ai.forget", entity: "ai_memory", entityId: session.branchId, after: { memoryId: c.memoryId } }); return done("Forgotten.");
   }
 }
@@ -254,4 +256,13 @@ export async function memories(branchId: string): Promise<{ id: string; fact: st
   const rows = await db.select({ id: s.auditLogs.id, action: s.auditLogs.action, after: s.auditLogs.after }).from(s.auditLogs).where(and(eq(s.auditLogs.entity, "ai_memory"), eq(s.auditLogs.entityId, branchId))).orderBy(desc(s.auditLogs.createdAt)).limit(200);
   const gone = new Set(rows.filter((r) => r.action === "ai.forget").map((r) => (r.after as { memoryId: string }).memoryId));
   return rows.filter((r) => r.action === "ai.memory" && !gone.has(r.id)).slice(0, 40).map((r) => ({ id: r.id, fact: (r.after as { fact: string }).fact }));
+}
+
+/** The shop's background as the owner wrote it down. It holds rates and salaries: only for a login that may see both. It lives in the database, never in the code. */
+export async function shopNotes(session: Session): Promise<{ name: string; text: string; date: string } | null> {
+  if (!session.can("report.financial") || !session.can("staff.salary_view")) return null;
+  const db = await getDb();
+  const [r] = await db.select({ after: s.auditLogs.after, at: s.auditLogs.createdAt }).from(s.auditLogs).where(and(eq(s.auditLogs.entity, "ai_notes"), eq(s.auditLogs.entityId, session.branchId))).orderBy(desc(s.auditLogs.createdAt)).limit(1);
+  const n = r?.after as { name: string; text: string } | undefined;
+  return n?.text ? { ...n, date: r.at.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }) } : null;
 }

@@ -43,14 +43,15 @@ export async function chat(messages: Msg[], tools: ToolSpec[], opts: { vision?: 
   if (problem) throw new AiError(problem);
   const c = aiConfig();
   const block = (why: string) => { g.__crspAiBlock = { key: c.key, until: Date.now() + BLOCK_MS, why }; return new AiError(why); };
-  const body = JSON.stringify({
-    model: opts.vision ? c.visionModel : c.model, messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}), max_tokens: 4000, stream: false,
-    ...(c.effort === "off" ? {} : { reasoning_effort: c.effort }), // a little thinking helps it doubt odd records; the sums are done by our own code
+  const ask = (effort: string) => JSON.stringify({
+    model: opts.vision ? c.visionModel : c.model, messages, ...(tools.length ? { tools, tool_choice: "auto" } : {}), max_tokens: 7000, stream: false,
+    ...(effort === "off" ? {} : { reasoning_effort: effort }), // a little thinking helps it doubt odd records; the sums are done by our own code
   });
+  let body = ask(c.effort), shorter = false;
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
-      res = await fetch(`${c.base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${c.key}` }, body, cache: "no-store", signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(opts.signal ? [opts.signal] : [])]) });
+      res = await fetch(`${c.base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${c.key}` }, body, cache: "no-store", signal: AbortSignal.any([AbortSignal.timeout(90_000), ...(opts.signal ? [opts.signal] : [])]) });
     } catch (e) {
       if (opts.signal?.aborted) throw new AiError("The question was stopped.");
       throw new AiError(e instanceof Error && e.name === "TimeoutError" ? "The AI took too long. Try again." : "No internet connection to the AI service.");
@@ -60,7 +61,10 @@ export async function chat(messages: Msg[], tools: ToolSpec[], opts: { vision?: 
       const ch = j?.choices?.[0];
       if (!ch?.message) throw new AiError("The AI sent an empty answer. Try again.");
       // a tool call cut off by the length limit has broken arguments: never act on it
-      if (ch.finish_reason === "length" && ch.message.tool_calls?.length) throw new AiError("That was too long for one answer. Send it in smaller parts.");
+      if (ch.finish_reason === "length" && ch.message.tool_calls?.length) {
+        if (!shorter && c.effort !== "off") { shorter = true; body = ask("low"); continue; } // it thought until no room was left: once more, thinking less
+        throw new AiError("That was too long for one answer. Send it in smaller parts.");
+      }
       return { content: ch.message.content ?? "", toolCalls: ch.message.tool_calls ?? [], reasoning: ch.message.reasoning_content ?? undefined };
     }
     const detail = (await res.text().catch(() => "")).slice(0, 300).replaceAll(c.key, "[key]");

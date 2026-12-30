@@ -16,7 +16,7 @@ import { REPORTS, type Col } from "@/lib/reports/engine";
 import { runtimeEnv } from "@/lib/env";
 import { dailyProfit, dayChecklist, doubts, sadqaWhatIf, samePurchase, stockStory } from "./facts";
 import { eachDay, isDay, matchName, matchUnit, type Named } from "./match";
-import { memories, propose, type Card, type Change, NEEDS } from "./proposals";
+import { memories, propose, shopNotes, type Card, type Change, NEEDS } from "./proposals";
 import type { ToolSpec } from "./provider";
 import { analyse, analyseArgs } from "./analyse";
 import { query } from "./query";
@@ -36,7 +36,9 @@ import { rupees, boardVisual, niceDate, span, type Board, compareVisual, custome
 class Ask extends Error {}
 /** Data for the AI, with the cards and charts the person sees. */
 class Shown { constructor(readonly data: object, readonly visual: Visual) {} }
-type Run = (args: Record<string, unknown>, session: Session, photos: string[]) => Promise<unknown>;
+/** A text or CSV that came with this message. */
+export type Attached = { name: string; text: string } | null;
+type Run = (args: Record<string, unknown>, session: Session, photos: string[], file: Attached) => Promise<unknown>;
 type Tool = { name: string; description: string; needs: Permission[]; schema: z.ZodType; run: Run };
 
 const day = z.string().refine(isDay, "Use a real date, YYYY-MM-DD");
@@ -77,10 +79,10 @@ const cell = (c: Col, v: string | number | null | undefined) => (v === null || v
 const websiteWarning = () => (runtimeEnv("SYNC_KEY") && !runtimeEnv("CRSP_DESKTOP") ? ["This changes the website only. The till on the shop PC keeps its own copy, and its next sync can overwrite this: make the same change there too."] : []);
 const waiting = (card: Card) => ({ card, tell: "A card with Approve / Reject is on the person's screen. NOTHING is changed yet. Say what will change and ask them to approve." });
 
-const tool = <S extends z.ZodObject>(name: string, needs: Permission[], description: string, schema: S, run: (a: z.infer<S>, session: Session, photos: string[]) => Promise<unknown>): Tool => ({ name, needs, description, schema, run: run as unknown as Run });
-const change = <S extends z.ZodObject>(kind: Change["kind"], description: string, schema: S, make: (a: z.infer<S>, session: Session, photos: string[]) => Promise<{ change: Change; title: string; lines: string[]; image?: string; warnings?: string[]; local?: boolean }>): Tool =>
-  tool(`propose_${kind}`, [NEEDS[kind]], `${description} Only shows a card for approval.`, schema, async (a, session, photos) => {
-    const m = await make(a, session, photos);
+const tool = <S extends z.ZodObject>(name: string, needs: Permission[], description: string, schema: S, run: (a: z.infer<S>, session: Session, photos: string[], file: Attached) => Promise<unknown>): Tool => ({ name, needs, description, schema, run: run as unknown as Run });
+const change = <S extends z.ZodObject>(kind: Change["kind"], description: string, schema: S, make: (a: z.infer<S>, session: Session, photos: string[], file: Attached) => Promise<{ change: Change; title: string; lines: string[]; image?: string; warnings?: string[]; local?: boolean }>): Tool =>
+  tool(`propose_${kind}`, [NEEDS[kind]], `${description} Only shows a card for approval.`, schema, async (a, session, photos, file) => {
+    const m = await make(a, session, photos, file);
     return waiting(await propose(session, m.change, { title: m.title, lines: m.lines, image: m.image, warnings: [...(m.warnings ?? []), ...(m.local ? [] : websiteWarning())] }));
   });
 /** The website as a visitor gets it. */
@@ -406,6 +408,13 @@ const TOOLS: Tool[] = [
     return { change: { kind: "expense", categoryId: cat.id, date: a.date, amountRupees: a.amount, source: a.paidFrom, description: a.description }, title: `Expense: ${cat.name}`, lines: [`${money(paisa)} on ${a.date}, paid from ${a.paidFrom}`, ...(a.description ? [a.description] : [])], warnings: twin ? ["The same amount is already entered in this category on this day. It may be the same expense."] : [] };
   }),
   change("remember", "Remembers a fact about the shop for later talks: an explanation the person gave, a rule, a date.", z.object({ fact: z.string().trim().min(3).max(300) }), async (a) => ({ change: { kind: "remember", fact: a.fact }, title: "Remember this", lines: [a.fact], local: true })),
+  change("shop_notes", "Learns the shop's background from the text file attached to THIS message (who runs it, rates, costs, staff, decisions, plans), so it is known in every later talk. The whole text is kept as it is, in place of the notes from before. remove = take the present notes away.", z.object({ about: z.array(z.string().min(3).max(140)).max(6).default([]).describe("What is in it, 3 to 6 short lines for the card"), remove: z.boolean().optional() }), async (a, session, _photos, file) => {
+    const old = await shopNotes(session);
+    if (a.remove) { if (!old) throw new Ask("There are no notes to take away"); return { change: { kind: "shop_notes", name: "", text: "" }, title: "Take the shop's notes away", lines: [`"${old.name}", saved on ${niceDate(old.date)}`], local: true }; }
+    if (!file?.text.trim()) throw new Ask("No text came with this message. Ask them to paste the text into the box, or to attach it as a .txt file.");
+    if (file.text.trim().length < 200) throw new Ask("That is only a short text: use propose_remember for a single fact.");
+    return { change: { kind: "shop_notes", name: file.name, text: file.text.trim() }, title: "Learn the shop's background", lines: [`"${file.name}", about ${Math.round(file.text.trim().split(/\s+/).length / 50) * 50} words`, ...a.about], warnings: old ? [`It takes the place of "${old.name}" from ${niceDate(old.date)}.`] : [], local: true };
+  }),
   change("forget", "Forgets a remembered fact.", z.object({ memoryId: z.string() }), async (a, session) => {
     const m = (await memories(session.branchId)).find((x) => x.id === a.memoryId);
     if (!m) throw new Ask("No such remembered fact");
@@ -421,7 +430,7 @@ export const toolSpecs = (session: Session): ToolSpec[] => allowed(session).map(
 });
 
 const MAX_RESULT = 14_000; // characters sent back to the AI: keeps every question cheap
-export async function runTool(session: Session, name: string, json: string, photos: string[] = []): Promise<{ text: string; card?: Card; data?: unknown; visual?: Visual }> {
+export async function runTool(session: Session, name: string, json: string, photos: string[] = [], file: Attached = null): Promise<{ text: string; card?: Card; data?: unknown; visual?: Visual }> {
   const t = allowed(session).find((x) => x.name === name); // the login's permissions decide, whatever the AI asks for
   if (!t) return { text: "Error: this login may not do that." };
   let raw: unknown;
@@ -429,7 +438,7 @@ export async function runTool(session: Session, name: string, json: string, phot
   const args = t.schema.safeParse(raw);
   if (!args.success) return { text: `Error: ${args.error.issues.slice(0, 4).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
   try {
-    const got = await t.run(args.data as Record<string, unknown>, session, photos);
+    const got = await t.run(args.data as Record<string, unknown>, session, photos, file);
     const out = got instanceof Shown ? got.data : got, seen = got instanceof Shown ? got.visual : undefined;
     const visual = seen && { ...seen, period: niceDate(seen.period), charts: seen.charts.map((c) => ({ ...c, points: c.points.map((p) => ({ ...p, label: niceDate(p.label) })) })) };
     const card = (out as { card?: Card } | null)?.card;

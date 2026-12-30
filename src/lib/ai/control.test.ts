@@ -29,7 +29,7 @@ import { clearMenuCache } from "@/lib/realtime/menu-cache";
 import { suspects } from "./dummy";
 import { missingData, sheet } from "./missing";
 import { planLines } from "./visuals";
-import { decide } from "./proposals";
+import { decide, shopNotes } from "./proposals";
 import { runTool } from "./tools";
 
 const login = (deny: string[] = []): Session => ({ staffId: SEED_IDS.staff.owner, name: "Owner", roleKey: "owner", roleName: "Owner", discountLimitBps: 0, branchId: SEED_IDS.branch, branchName: "Main", terminalId: null, terminalName: null, kind: "admin", permissions: [], can: (p: string) => !deny.includes(p) }) as unknown as Session;
@@ -189,4 +189,19 @@ describe("a plan", () => {
     expect((await call("plan", { ...base, offers: [{ name: "Box", price: 500, items: [{ item: "Pizza Sushi", qty: 1 }] }] })).text).toMatch(/^Error/);
   });
   it("can be a plan without a deal", async () => { expect((await call("plan", base)).visual!.plan!.offers).toEqual([]); });
+});
+
+describe("the shop's background", () => {
+  const text = `Rent is 75,000 a month. ${"Suppliers and staff are described here. ".repeat(12)}`, learn = (who = owner, file: { name: string; text: string } | null = { name: "notes.txt", text }) => runTool(who, "propose_shop_notes", JSON.stringify({ about: ["Rent and suppliers"] }), [], file);
+  it("is learned only after Approve, replaced by a newer one, and can be taken away", async () => {
+    const one = await learn(); expect(await shopNotes(owner)).toBeNull();
+    expect(await decide(owner, one.card!.id, true)).toMatchObject({ ok: true }); expect((await shopNotes(owner))!.text).toContain("75,000");
+    const two = await learn(owner, { name: "new.txt", text: text.replace("75,000", "80,000") }); expect(two.card!.warnings.join()).toMatch(/notes\.txt/); await decide(owner, two.card!.id, true); expect((await shopNotes(owner))!.text).toContain("80,000");
+    const off = await call("propose_shop_notes", { remove: true }); await decide(owner, off.card!.id, true); expect(await shopNotes(owner)).toBeNull();
+  });
+  it("needs a text, and stays hidden from a login that may not see salaries", async () => {
+    expect((await learn(owner, null)).text).toMatch(/paste the text/);
+    await decide(owner, (await learn()).card!.id, true);
+    expect(await shopNotes(login(["report.financial", "settings.business"]))).toBeNull(); expect((await learn(login(["settings.business"]))).text).toMatch(/may not/);
+  });
 });
