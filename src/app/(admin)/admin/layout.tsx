@@ -5,6 +5,7 @@ import { NavLink } from "./nav-link";
 import { BranchSwitcher } from "./branch-switcher";
 import { ThemeToggle } from "./theme-toggle";
 import {
+  Bot,
   LayoutDashboard,
   Receipt,
   UtensilsCrossed,
@@ -53,6 +54,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         {/* Navigation list */}
         <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3 scroll-thin">
           <NavLink href="/admin" label="Dashboard" icon={<LayoutDashboard size={18} />} />
+          <NavLink href="/admin/assistant" label="AI Assistant" icon={<Bot size={18} />} />
           <NavLink href="/admin/orders" label="Orders Record" icon={<Receipt size={18} />} />
           <NavLink href="/admin/menu" label="Menu" icon={<UtensilsCrossed size={18} />} />
           <NavLink href="/admin/recipes" label="Recipes" icon={<BookOpen size={18} />} />

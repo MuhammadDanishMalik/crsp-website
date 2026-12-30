@@ -37,6 +37,7 @@ Promo codes in the demo data: `WELCOME10` (10%), `STAFF` (staff meal 50%, needs 
 | `/admin/payroll` | Monthly payroll summary (days, hours, advances, deductions) with CSV download; cashier performance |
 | `/admin/inventory` | Stock, low-stock and expiry alerts, stock count, wastage, branch transfers, movement log |
 | `/admin/recipes` | Recipe per menu item and **food cost %** |
+| `/admin/assistant` | AI assistant: answers from the records (profit, stock, sadqa, reports), reads bill photos and CSV, questions records that do not fit. It can only suggest changes; a person approves each one. Needs `AI_API_KEY` (see `.env.example`) and internet. Code: `src/lib/ai` |
 | `/admin/purchasing` | Suppliers (balances), purchase orders, receiving with batch/expiry/freight/duty (landed cost) for imported goods, supplier payments |
 | `/admin/expenses`, `/admin/accounts` | Expenses with receipt photos, bank deposits, day-end cash summary, P&L |
 

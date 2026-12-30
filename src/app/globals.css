@@ -99,3 +99,23 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .crsp-checker-rev { animation-direction: reverse; }
 @keyframes crsp-checker { to { transform: translateX(16px); } }
 @media (prefers-reduced-motion: reduce) { .crsp-checker { animation: none; } }
+
+/* ---- AI assistant: working state (streaks move by transform only: cheap on the old shop PC) ---- */
+.ai-shimmer { position: relative; overflow: hidden; background: var(--surface-2); }
+.ai-shimmer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 14%, transparent), transparent); transform: translateX(-100%); animation: ai-streak 1.5s ease-in-out infinite; }
+@keyframes ai-streak { to { transform: translateX(100%); } }
+.ai-shimmer-text { background: linear-gradient(90deg, var(--muted) 35%, var(--foreground) 50%, var(--muted) 65%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: crsp-sweep 1.8s linear infinite; }
+.ai-frame { background: var(--surface-2); }
+.dark .ai-frame { background: #08080a; box-shadow: 0 0 0 1px rgb(255 255 255 / .05), 0 12px 30px rgb(0 0 0 / .35); }
+.ai-tint-1 { background: #ddd6fe; color: #4c1d95; }
+.dark .ai-tint-1 { background: #312a5e; color: #c4b5fd; }
+.ai-grid { background: linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 28px 28px, linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 28px 28px; box-shadow: inset 0 0 70px 40px var(--background); }
+.ai-deal { animation: ai-deal .5s cubic-bezier(.2, .9, .3, 1.2) backwards; }
+@keyframes ai-deal { from { opacity: 0; translate: 0 28px; scale: .92; } }
+@media (prefers-reduced-motion: reduce) { .ai-deal { animation: none; } }
+.ai-fold { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .28s cubic-bezier(.2, .8, .2, 1), visibility .28s; }
+.ai-fold > * { min-height: 0; overflow: hidden; }
+.ai-fold[data-open="true"] { grid-template-rows: 1fr; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .ai-fold { transition: none; } }
+.ai-shimmer-dark { background: linear-gradient(90deg, #77777f 35%, #ffe9c4 50%, #77777f 65%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: crsp-sweep 1.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ai-shimmer-dark { animation: none; background: none; color: #d4d4d8; } .ai-shimmer::after { animation: none; } .ai-shimmer-text { animation: none; background: none; color: var(--muted); } }

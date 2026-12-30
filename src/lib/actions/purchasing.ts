@@ -7,8 +7,9 @@ import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { audit } from "@/lib/auth/audit";
 import { requirePermission } from "@/lib/auth/session";
+import { businessDate } from "@/lib/domain/dates";
 import { convertQty, landedUnitCost, weightedAvgCost } from "@/lib/domain/inventory";
-import { applyMovement, loadConversions, type Tx } from "@/lib/inventory/stock";
+import { absorbIntoLaterCount, applyMovement, loadConversions, type Tx } from "@/lib/inventory/stock";
 import { getOpenShift } from "@/lib/queries/shift";
 import { guard, UserError, type R } from "./_guard";
 
@@ -39,7 +40,10 @@ const lineSchema = z.object({
 export async function createPurchase(raw: unknown): Promise<R> {
   return guard(async () => {
     const session = await requirePermission("purchasing.manage");
-    const v = z.object({ supplierId: z.string().uuid("Choose a supplier"), receiveNow: z.boolean(), note: z.string().max(200).optional(), lines: z.array(lineSchema).min(1, "Add at least one item") }).parse(raw);
+    const v = z.object({ supplierId: z.string().uuid("Choose a supplier"), receiveNow: z.boolean(), note: z.string().max(200).optional(), lines: z.array(lineSchema).min(1, "Add at least one item"),
+      billDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).parse(raw); // the day on the bill, when it is entered later
+    if (v.billDate && v.billDate > businessDate()) throw new UserError("The bill date is in the future");
+    const at = v.billDate && v.billDate !== businessDate() ? new Date(`${v.billDate}T12:00:00+05:00`) : undefined;
     const db = await getDb();
     const conv = await loadConversions(db);
     const ings = await db.select().from(s.ingredients).where(inArray(s.ingredients.id, v.lines.map((l) => l.ingredientId)));
@@ -58,11 +62,11 @@ export async function createPurchase(raw: unknown): Promise<R> {
       const [{ n }] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.purchaseOrders).where(eq(s.purchaseOrders.branchId, session.branchId));
       const [po] = await tx.insert(s.purchaseOrders).values({
         branchId: session.branchId, supplierId: v.supplierId, poNo: `PO-${String(n + 1).padStart(4, "0")}`, status: v.receiveNow ? "received" : "ordered",
-        total: prepared.reduce((a, p) => a + p.total, 0), note: v.note, createdBy: session.staffId,
+        total: prepared.reduce((a, p) => a + p.total, 0), note: v.note, createdBy: session.staffId, ...(at ? { createdAt: at } : {}),
       }).returning();
       for (const p of prepared) {
         const [line] = await tx.insert(s.purchaseOrderLines).values({ poId: po.id, ingredientId: p.ing.id, quantity: String(p.base), unitCost: p.unitCost, receivedQty: "0" }).returning();
-        if (v.receiveNow) await receiveLine(tx, { branchId: session.branchId, staffId: session.staffId, supplierId: v.supplierId, poId: po.id, lineId: line.id, ing: p.ing, base: p.base, unitCost: p.unitCost, l: p.l });
+        if (v.receiveNow) await receiveLine(tx, { branchId: session.branchId, staffId: session.staffId, supplierId: v.supplierId, poId: po.id, lineId: line.id, ing: p.ing, base: p.base, unitCost: p.unitCost, l: p.l, at });
       }
     });
     await audit(session, { action: v.receiveNow ? "purchasing.quick_purchase" : "purchasing.po.create", entity: "purchase_order", after: { supplierId: v.supplierId, lines: v.lines.length } });
@@ -73,7 +77,7 @@ export async function createPurchase(raw: unknown): Promise<R> {
 
 async function receiveLine(tx: Tx, a: {
   branchId: string; staffId: string; supplierId: string; poId: string; lineId: string; ing: typeof s.ingredients.$inferSelect; base: number; unitCost: number;
-  l: z.infer<typeof lineSchema>;
+  l: z.infer<typeof lineSchema>; at?: Date;
 }) {
   const extras = { freight: Math.round((a.l.freightRupees ?? 0) * 100), duty: Math.round((a.l.dutyRupees ?? 0) * 100), other: Math.round((a.l.otherRupees ?? 0) * 100) };
   const landed = landedUnitCost(a.base, a.unitCost, extras);
@@ -87,7 +91,8 @@ async function receiveLine(tx: Tx, a: {
     }).returning();
     batchId = b.id;
   }
-  await applyMovement(tx, { branchId: a.branchId, ingredientId: a.ing.id, qty: a.base, type: "purchase", unitCost: landed, batchId, staffId: a.staffId, note: `PO ${a.poId.slice(0, 8)}` });
+  await applyMovement(tx, { branchId: a.branchId, ingredientId: a.ing.id, qty: a.base, type: "purchase", unitCost: landed, batchId, staffId: a.staffId, note: `PO ${a.poId.slice(0, 8)}`, at: a.at });
+  if (a.at) await absorbIntoLaterCount(tx, { branchId: a.branchId, ingredientId: a.ing.id, qty: a.base, at: a.at, staffId: a.staffId });
   await tx.update(s.ingredients).set({ avgCost: newAvg }).where(eq(s.ingredients.id, a.ing.id));
   await tx.update(s.purchaseOrderLines).set({ receivedQty: String(a.base) }).where(eq(s.purchaseOrderLines.id, a.lineId));
   await tx.update(s.suppliers).set({ balance: sql`${s.suppliers.balance} + ${Math.round(a.unitCost * a.base)}` }).where(eq(s.suppliers.id, a.supplierId));
