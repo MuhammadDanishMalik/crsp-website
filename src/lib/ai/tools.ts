@@ -160,7 +160,10 @@ const TOOLS: Tool[] = [
   tool("sadqa", ["sadqa.view"], "Sadqa set aside and given in a period, what is still owed overall, and the percentage on each item.", z.object(range), async (a, session) => {
     const { from, to } = await days(session, a);
     const [r, b, rules] = await Promise.all([loadSadqa([session.branchId], from, to), sadqaBalance([session.branchId]), loadSadqaRules()]);
-    return { from, to, setAside: money(r.totalSet), given: money(r.totalGiven), owedOverall: money(b.owed), days: r.days.slice(0, 31).map((d) => ({ date: d.date, amount: money(d.amount) })), percentages: rules.rules.filter((x) => x.active).map((x) => ({ item: x.name, percent: x.percent })) };
+    // the list below stops at 31 days: the best and worst day and the months are worked out here, over every day
+    const full = r.days.filter((d) => d.date < businessDate()).sort((x, y) => y.amount - x.amount), one = (d?: (typeof full)[number]) => d && { date: d.date, amount: money(d.amount) };
+    const months = [...new Set(r.days.map((d) => d.date.slice(0, 7)))].sort().map((m) => { const x = r.days.filter((d) => d.date.startsWith(m)), amount = x.reduce((t, d) => t + d.amount, 0), sales = x.reduce((t, d) => t + d.sales, 0); return { month: m, amount: money(amount), salesOfItemsWithSadqa: money(sales), averagePercent: sales ? Math.round((amount / sales) * 1000) / 10 : 0 }; });
+    return { from, to, setAside: money(r.totalSet), given: money(r.totalGiven), owedOverall: money(b.owed), months, highestDay: one(full[0]), lowestDay: one(full.at(-1)), daysCounted: r.days.length, latestDaysOnly: r.days.slice(0, 31).map((d) => ({ date: d.date, amount: money(d.amount) })), note: "percentages are today's rules; older sales kept the percentage of their own day (see averagePercent of the month)", percentages: rules.rules.filter((x) => x.active).map((x) => ({ item: x.name, percent: x.percent })) };
   }),
   tool("sadqa_what_if", ["sadqa.view", "money.view"], "What sadqa would have cost over past sales at another percentage, against what was really set aside. items: 'all' = every item, 'current' = only items that have a sadqa rule now.", z.object({ percent: z.number().min(0).max(100), items: z.enum(["all", "current"]), ...range }), async (a, session) => {
     const { from, to } = await days(session, a);

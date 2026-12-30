@@ -38,7 +38,7 @@ export function aiProblem(): string | null {
   return b && b.key === c.key && b.until > Date.now() ? b.why : null;
 }
 
-export async function chat(messages: Msg[], tools: ToolSpec[], opts: { vision?: boolean } = {}): Promise<{ content: string; toolCalls: ToolCall[]; reasoning?: string }> {
+export async function chat(messages: Msg[], tools: ToolSpec[], opts: { vision?: boolean; signal?: AbortSignal } = {}): Promise<{ content: string; toolCalls: ToolCall[]; reasoning?: string }> {
   const problem = aiProblem();
   if (problem) throw new AiError(problem);
   const c = aiConfig();
@@ -50,8 +50,9 @@ export async function chat(messages: Msg[], tools: ToolSpec[], opts: { vision?: 
   for (let attempt = 0; ; attempt++) {
     let res: Response;
     try {
-      res = await fetch(`${c.base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${c.key}` }, body, cache: "no-store", signal: AbortSignal.timeout(60_000) });
+      res = await fetch(`${c.base}/chat/completions`, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${c.key}` }, body, cache: "no-store", signal: AbortSignal.any([AbortSignal.timeout(60_000), ...(opts.signal ? [opts.signal] : [])]) });
     } catch (e) {
+      if (opts.signal?.aborted) throw new AiError("The question was stopped.");
       throw new AiError(e instanceof Error && e.name === "TimeoutError" ? "The AI took too long. Try again." : "No internet connection to the AI service.");
     }
     if (res.ok) {

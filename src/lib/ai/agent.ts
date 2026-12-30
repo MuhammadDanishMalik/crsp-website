@@ -56,7 +56,7 @@ Only talk about this shop and its software. If a figure is not available to this
 ${facts.length ? `\nRemembered facts (from the owner):\n${facts.map((f) => `- ${f.fact} [${f.id}]`).join("\n")}` : ""}`;
 }
 
-export async function answer(session: Session, turns: Turn[], images: string[], file: { name: string; text: string } | null, tell: (e: StreamEvent) => void = () => {}): Promise<{ reply: string; cards: Card[]; pdf: boolean; next: string[]; used: number; limit: number }> {
+export async function answer(session: Session, turns: Turn[], images: string[], file: { name: string; text: string } | null, tell: (e: StreamEvent) => void = () => {}, signal?: AbortSignal): Promise<{ reply: string; cards: Card[]; pdf: boolean; next: string[]; used: number; limit: number }> {
   const turn = await takeTurn(session);
   try {
     const [first, facts] = await Promise.all([firstOrderDate([session.branchId]), memories(session.branchId)]);
@@ -71,7 +71,7 @@ export async function answer(session: Session, turns: Turn[], images: string[], 
     for (const r of reading) tell({ t: "step", step: { ...r, state: "run" } });
     for (let call = 1; ; call++) {
       if (call === MAX_CALLS) messages.push({ role: "user", content: "(From the software, not the person: no more tools for this question. Give your best answer now from the figures you already have, in the language of the question, and say in a few words what could not be checked.)" });
-      const r = await chat(messages, call < MAX_CALLS ? tools : [], { vision: images.length > 0 });
+      const r = await chat(messages, call < MAX_CALLS ? tools : [], { vision: images.length > 0, signal });
       if (call === 1) for (const x of reading) tell({ t: "step", step: { ...x, state: "done" } });
       if (!r.toolCalls.length || call >= MAX_CALLS) {
         const { reply, next } = splitNext(r.content);

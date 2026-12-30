@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getSession } from "@/lib/auth/session";
 import { AiError, answer } from "@/lib/ai/agent";
-import type { StreamEvent } from "@/lib/ai/steps";
+import { eventStream } from "@/lib/ai/stream";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -25,18 +25,13 @@ export async function POST(req: Request) {
   if (!parsed.success) return no("Type a question, or send a smaller photo or file", 400);
   // One JSON object per line: every place it reads is shown at once, the answer comes last.
   const { turns, images, file } = parsed.data;
-  const enc = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    async start(ctl) {
-      const tell = (e: StreamEvent) => { try { ctl.enqueue(enc.encode(`${JSON.stringify(e)}\n`)); } catch { /* the page was closed */ } };
-      try {
-        tell({ t: "done", ...(await answer(session, turns, images, file, tell)) });
-      } catch (e) {
-        if (!(e instanceof AiError)) console.error("[ai]", e);
-        tell({ t: "error", error: e instanceof AiError ? e.message : "Something went wrong" });
-      }
-      try { ctl.close(); } catch { /* already closed */ }
-    },
+  const stream = eventStream(async (tell, signal) => {
+    try {
+      tell({ t: "done", ...(await answer(session, turns, images, file, tell, signal)) });
+    } catch (e) {
+      if (!(e instanceof AiError)) console.error("[ai]", e);
+      tell({ t: "error", error: e instanceof AiError ? e.message : "Something went wrong" });
+    }
   });
   return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store, no-transform", "x-accel-buffering": "no" } }); // the last one: nginx must not hold the lines back
 }

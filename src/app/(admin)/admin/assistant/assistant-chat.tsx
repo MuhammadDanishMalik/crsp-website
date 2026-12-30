@@ -1,9 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Bot, Check, FileDown, Paperclip, Send, Trash2, TriangleAlert, X } from "lucide-react";
-import type { Step, StreamEvent } from "@/lib/ai/steps";
+import type { Step } from "@/lib/ai/steps";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { askServer } from "./ask-server";
 import { enter, loadMotion } from "./motion";
 import { Frame } from "./frame";
 import { downloadPdf } from "./pdf";
@@ -53,28 +54,6 @@ async function decideOnServer(id: string, approve: boolean): Promise<{ ok: boole
     const r = await fetch("/api/assistant/decide", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, approve }) });
     return await r.json();
   } catch { return { ok: false, error: "No connection. Try again." }; }
-}
-
-/** Reads the answer line by line, so every step shows the moment it happens. */
-async function askServer(data: unknown, on: (e: StreamEvent) => void) {
-  let finished = false;
-  const line = (l: string) => { if (!l.trim()) return; const e = JSON.parse(l) as StreamEvent; if (e.t === "done" || e.t === "error") finished = true; on(e); };
-  try {
-    const r = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
-    if (!r.ok || !r.body) { on({ t: "error", error: ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "Something went wrong" }); return; }
-    const reader = r.body.getReader(), dec = new TextDecoder();
-    let rest = "";
-    for (;;) {
-      const { done, value } = await reader.read();
-      rest += dec.decode(value, { stream: !done });
-      const lines = rest.split("\n");
-      rest = lines.pop() ?? "";
-      lines.forEach(line);
-      if (done) break;
-    }
-    line(rest);
-  } catch { /* reported below */ }
-  if (!finished) on({ t: "error", error: "The connection was cut. Try again." });
 }
 
 export function AssistantChat({ starters, branch, me, problem, used: usedAtStart, limit }: { starters: Starter[]; branch: string; me: string; problem: string | null; used: number; limit: number }) {
@@ -140,7 +119,7 @@ export function AssistantChat({ starters, branch, me, problem, used: usedAtStart
       else if (e.t === "writing") setWriting(true);
       else if (e.t === "done") { setItems((x) => [...x, { role: "assistant", text: e.reply, cards: e.cards, steps: seen, pdf: e.pdf, next: e.next, fresh: true }]); setUsed(e.used); }
       else setItems((x) => [...x, { role: "assistant", text: e.error, steps: seen.filter((s) => s.state !== "run"), error: true, fresh: true }]);
-    });
+    }, () => { seen = []; setSteps([]); setWriting(false); });
     setBusy(false); setSteps([]);
   }
 

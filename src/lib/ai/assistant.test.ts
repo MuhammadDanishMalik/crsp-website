@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // A throw-away database: never the one in .env.local
@@ -96,6 +96,19 @@ describe("approval", () => {
     expect((await decide(owner, card!.id, true)).ok).toBe(true);
     const rules = await (await getDb()).select().from(s.sadqaRules);
     expect(rules.length).toBeGreaterThan(5); expect(rules.every((r) => r.percentBps === 300)).toBe(true);
+  });
+  it("finds the best sadqa day even when it is older than the listed 31 days", async () => {
+    const db = await getDb();
+    const [term] = await db.select().from(s.terminals).limit(1), [item] = await db.select().from(s.menuItems).limit(1);
+    const made = Array.from({ length: 40 }, (_, k) => ({ id: crypto.randomUUID(), n: k + 1 }));
+    await db.insert(s.orders).values(made.map(({ id, n }) => ({ id, branchId, terminalId: term.id, createdBy: SEED_IDS.staff.owner, orderNo: `SADQA-${n}`, type: "takeaway" as const, status: "completed" as const, businessDate: daysAgo(n) })));
+    await db.insert(s.orderItems).values(made.map(({ id, n }) => ({ orderId: id, itemId: item.id, nameSnapshot: item.name, lineTotal: 200_000_00, sadqaAmount: n === 40 ? 9_999_900 : 100 })));
+    const { text } = await call("sadqa", {});
+    const r = JSON.parse(text) as { highestDay: { date: string; amount: string }; latestDaysOnly: unknown[]; daysCounted: number; months: { month: string }[] };
+    expect(r.highestDay.date).toBe(daysAgo(40)); expect(r.highestDay.amount).toContain("99,999");
+    expect(r.latestDaysOnly).toHaveLength(31); expect(r.daysCounted).toBeGreaterThanOrEqual(40);
+    expect(r.months[0].month).toBe(daysAgo(40).slice(0, 7));
+    await db.delete(s.orderItems).where(inArray(s.orderItems.orderId, made.map((m) => m.id))); await db.delete(s.orders).where(inArray(s.orders.id, made.map((m) => m.id)));
   });
   it("takes an item off the menu and puts it back", async () => {
     const db = await getDb();
