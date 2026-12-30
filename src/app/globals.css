@@ -119,3 +119,28 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 @media (prefers-reduced-motion: reduce) { .ai-fold { transition: none; } }
 .ai-shimmer-dark { background: linear-gradient(90deg, #77777f 35%, #ffe9c4 50%, #77777f 65%); background-size: 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: crsp-sweep 1.8s linear infinite; }
 @media (prefers-reduced-motion: reduce) { .ai-shimmer-dark { animation: none; background: none; color: #d4d4d8; } .ai-shimmer::after { animation: none; } .ai-shimmer-text { animation: none; background: none; color: var(--muted); } }
+/* What the assistant changed: AI colours that dissolve away and leave the thing itself. */
+.ai-dissolve { position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: 12px; opacity: 0; background: linear-gradient(100deg, transparent 5%, rgb(139 92 246 / .55) 25%, rgb(227 14 31 / .45) 45%, rgb(245 179 1 / .5) 62%, rgb(56 189 248 / .45) 78%, transparent 95%) 120% 0 / 260% 100% no-repeat; animation: ai-dissolve 1.9s cubic-bezier(.3, .6, .3, 1) forwards; }
+@keyframes ai-dissolve { 0% { opacity: 0; background-position: 120% 0; filter: blur(2px); } 20% { opacity: 1; } 70% { opacity: .85; filter: blur(4px); } 100% { opacity: 0; background-position: -30% 0; filter: blur(14px); } }
+.ai-appear { animation: ai-appear .7s ease-out backwards; }
+@keyframes ai-appear { from { opacity: 0; filter: blur(8px); transform: translateY(6px); } }
+.ai-click { position: absolute; left: -11px; top: -11px; width: 26px; height: 26px; border-radius: 999px; border: 2px solid var(--brand); animation: ai-click .45s ease-out forwards; }
+@keyframes ai-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ai-appear, .ai-click { animation: none; } .ai-click { opacity: 0; } .ai-dissolve { animation: none; opacity: 0; } }
+.ai-branch { animation: ai-branch .45s ease-out backwards; }
+@keyframes ai-branch { from { clip-path: inset(0 100% 100% 0); } 50% { clip-path: inset(0 85% 0 0); } to { clip-path: inset(0 0 0 0); } }
+.ai-tick { animation: ai-tick .4s cubic-bezier(.3, 1.6, .5, 1) backwards; }
+@keyframes ai-tick { from { transform: scale(0); } }
+@media (prefers-reduced-motion: reduce) { .ai-branch, .ai-tick { animation: none; } }
+/* Rolling figures: one strip 0-9 per digit, moved by the graphics layer only. */
+.ai-roll { display: inline-flex; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.ai-wheel { display: inline-block; height: 1.25em; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 82%, transparent); }
+.ai-wheel-strip { display: flex; flex-direction: column; transition: transform .9s cubic-bezier(.22, 1.18, .36, 1); }
+.ai-wheel-strip > span { height: 1.25em; }
+@media (prefers-reduced-motion: reduce) { .ai-wheel-strip { transition: none; } }
+.ai-press { transition: transform .18s cubic-bezier(.3, 1.4, .5, 1), background-color .2s; }
+.ai-press:active { transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .ai-press, .ai-press:active { transition: none; transform: none; } }
+.ai-fill { transform-origin: 0 0; animation: ai-fill 1s cubic-bezier(.22, 1, .36, 1) backwards; }
+@keyframes ai-fill { from { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .ai-fill { animation: none; } }

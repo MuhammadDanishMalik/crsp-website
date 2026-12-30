@@ -1,5 +1,8 @@
 import type { PosItem } from "@/lib/queries/menu";
 
+type Named = Pick<PosItem, "name"> & { image?: string | null };
+/** A photo the owner put on this item himself (a path; "emoji:x" is not a photo). */
+export const ownPhoto = (i: Named) => (i.image?.startsWith("/") ? i.image : null);
 /** Clean photo of a deal from the menu card (Deal 1–9). */
 export const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
 // Drink photos the shop sent (small 256 px files in public/drinks).
@@ -11,6 +14,17 @@ const burgerImage = (name: string) => { const b = BURGERS.find(([re]) => re.test
 // Dish photos the website banner already uses.
 const DISHES: [RegExp, string][] = [[/injected broast \(quarter\)/i, "quarter-broast"], [/buffalo wings/i, "hot-buffalo-wings"], [/oklahoma/i, "beef-oklahoma"], [/chicken strips/i, "chicken-strips-1"]];
 /** The Android app also shows the dish photos the website keeps for its banner. */
-export const appImageOf = (i: PosItem) => { const d = DISHES.find(([re]) => re.test(i.name)); return d ? `/site/${d[1]}.jpg` : imageOf(i); };
+export const appImageOf = (i: Named) => { const d = DISHES.find(([re]) => re.test(i.name)); return d ? `/site/${d[1]}.jpg` : imageOf(i); };
 /** Deal, burger and drink photos; other items show no picture. */
-export const imageOf = (i: PosItem) => dealImage(i.name) ?? burgerImage(i.name) ?? drinkImage(i.name);
+export const imageOf = (i: Named) => ownPhoto(i) ?? dealImage(i.name) ?? burgerImage(i.name) ?? drinkImage(i.name);
+
+/** Big enough for the "Popular" cards and the banner. */
+export const cardPhoto = (i: Named) => { const d = DISHES.find(([re]) => re.test(i.name)); return ownPhoto(i) ?? dealImage(i.name) ?? (d ? `/site/${d[1]}.jpg` : null); };
+export const inBanner = (name: string) => DISHES.some(([re]) => re.test(name));
+/** The three "Popular" cards: what the owner chose, then what really sells (deals first), then anything with a photo. */
+export function offers<T extends Named & { id: string; available: boolean }>(items: T[], popular: string[], picks: string[]): T[] {
+  const find = (ids: string[]) => ids.map((id) => items.find((i) => i.id === id)).filter((i): i is T => !!i && i.available && !!cardPhoto(i));
+  const sold = find(popular), list = [...new Set([...find(picks), ...sold.filter((i) => dealImage(i.name)), ...sold.filter((i) => !dealImage(i.name))])];
+  for (const i of items) { if (list.length >= 3) break; if (i.available && cardPhoto(i) && !list.some((x) => cardPhoto(x) === cardPhoto(i))) list.push(i); }
+  return list.slice(0, 3);
+}

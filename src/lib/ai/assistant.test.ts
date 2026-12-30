@@ -22,7 +22,7 @@ import * as s from "@/lib/db/schema";
 import { SEED_IDS } from "@/lib/db/seed";
 import { businessDate } from "@/lib/domain/dates";
 import { applyMovement } from "@/lib/inventory/stock";
-import { answer } from "./agent";
+import { answer, claimsCard } from "./agent";
 import { decide, setOpeningStock } from "./proposals";
 import { VIEWS } from "./query";
 import { runTool, toolSpecs } from "./tools";
@@ -110,6 +110,27 @@ describe("approval", () => {
     expect(r.months[0].month).toBe(daysAgo(40).slice(0, 7));
     await db.delete(s.orderItems).where(inArray(s.orderItems.orderId, made.map((m) => m.id))); await db.delete(s.orders).where(inArray(s.orders.id, made.map((m) => m.id)));
   });
+  it("changes a price, adds an item and an expense only after Approve", async () => {
+    const db = await getDb(), [item] = await db.select().from(s.menuItems).where(eq(s.menuItems.isActive, true)).limit(1);
+    const priceOf = async () => { const [m] = await db.select().from(s.menuItems).where(eq(s.menuItems.id, item.id)), [o] = await db.select().from(s.branchMenuItems).where(and(eq(s.branchMenuItems.branchId, branchId), eq(s.branchMenuItems.itemId, item.id))); return o?.price ?? m.basePrice; };
+    const old = await priceOf(), first = (await call("propose_menu_price", { item: item.name, newPrice: old / 100 + 50 })).card!, second = (await call("propose_menu_price", { item: item.name, newPrice: old / 100 + 70 })).card!;
+    expect(await priceOf()).toBe(old);
+    expect((await decide(owner, first.id, true)).ok).toBe(true); expect(await priceOf()).toBe(old + 5000);
+    expect((await decide(owner, second.id, true)).ok).toBe(false); expect(await priceOf()).toBe(old + 5000); // made for a price that is gone
+    expect((await call("propose_menu_price", { item: item.name, newPrice: 1 })).card!.warnings.join()).toMatch(/digit/);
+
+    const [cat] = await db.select().from(s.categories).limit(1), count = async () => (await db.select().from(s.menuItems).where(eq(s.menuItems.name, "Test Peri Wrap"))).length;
+    const made = (await call("propose_menu_item", { name: "Test Peri Wrap", category: cat.name, price: 450 })).card!;
+    expect(await count()).toBe(0); expect((await decide(owner, made.id, true)).ok).toBe(true); expect(await count()).toBe(1);
+    expect((await call("propose_menu_item", { name: "test peri wrap", category: cat.name, price: 450 })).text).toMatch(/already exists/);
+    await db.update(s.menuItems).set({ isActive: false }).where(eq(s.menuItems.name, "Test Peri Wrap"));
+
+    const [kind] = await db.select().from(s.expenseCategories).limit(1), args = { category: kind.name, date: daysAgo(0), amount: 1234, paidFrom: "cash" };
+    const bill = (await call("propose_expense", args)).card!;
+    expect((await decide(owner, bill.id, true)).ok).toBe(true);
+    expect((await call("propose_expense", args)).card!.warnings).toHaveLength(1);
+    expect((await call("propose_expense", { ...args, date: daysAgo(-2) })).text).toMatch(/future/);
+  });
   it("takes an item off the menu and puts it back", async () => {
     const db = await getDb();
     const [item] = await db.select().from(s.menuItems).where(eq(s.menuItems.isActive, true)).limit(1);
@@ -133,8 +154,8 @@ describe("permissions and doubts", () => {
     const db = await getDb(), today = businessDate();
     const [biz] = await db.select().from(s.business).limit(1);
     await db.insert(s.customers).values({ businessId: biz.id, phone: "03001234567", name: "Test Buyer", notes: "call 0300-7654321" });
-    const args: Record<string, object> = { payroll: { month: today.slice(0, 7) }, day_end: { date: today }, compare: { from: today, to: today, againstFrom: daysAgo(1), againstTo: daysAgo(1) }, customers: { search: "0300123" }, orders: { item: "a", status: "voided", customer: "x" }, activity: { person: "a" }, report: { key: "sales-summary" }, query: { title: "Test", sql: "select count(*) as orders from orders" }, analyse: { groupBy: ["weekday"] }, sadqa_what_if: { percent: 3, items: "all" }, stock_history: { ingredient: ings[0].name } };
-    const reads = toolSpecs(owner).map((t) => t.function.name).filter((x) => !x.startsWith("propose_"));
+    const args: Record<string, object> = { restock: { item: "cold drink" }, periods: { from: daysAgo(3) }, payroll: { month: today.slice(0, 7) }, day_end: { date: today }, compare: { from: today, to: today, againstFrom: daysAgo(1), againstTo: daysAgo(1) }, customers: { search: "0300123" }, orders: { item: "a", status: "voided", customer: "x" }, activity: { person: "a" }, report: { key: "sales-summary" }, query: { title: "Test", sql: "select count(*) as orders from orders" }, analyse: { groupBy: ["weekday"] }, sadqa_what_if: { percent: 3, items: "all" }, stock_history: { ingredient: ings[0].name } };
+    const reads = toolSpecs(owner).map((t) => t.function.name).filter((x) => !x.startsWith("propose_") && x !== "weather");
     expect(reads.length).toBeGreaterThan(22);
     let all = "";
     for (const name of reads) { const r = await call(name, args[name] ?? {}); expect(r.text, name).not.toMatch(/^Error/); all += r.text; }
@@ -205,8 +226,14 @@ describe("spending guards", () => {
     process.env.AI_DAILY_LIMIT = String(used);
     await expect(ask()).rejects.toThrow(/limit/); expect(f).toHaveBeenCalledTimes(1); f.mockRestore();
   });
-  it("never makes more than 6 calls for one question", async () => {
+  it("never says a card is there when there is none", async () => {
+    expect(["Card laga diya hai: chicken Rs 640.", "In dono ko hatane ka card screen par hai", "Approve kar dein"].map(claimsCard)).toEqual([true, true, true]);
+    expect(["Bill de dein to purchase ka card laga deta hoon.", "Card payment Rs 4,000 thi", "Kal 12 orders card se aaye"].map(claimsCard)).toEqual([false, false, false]);
+    const said = ["Card laga diya hai.", "Abhi card nahi bana. Kitne kilo?"], f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(200, { content: said.shift() ?? "?" }));
+    expect((await ask()).reply).toBe("Abhi card nahi bana. Kitne kilo?"); expect(f).toHaveBeenCalledTimes(2); f.mockRestore();
+  });
+  it("never makes more than 9 calls for one question", async () => {
     const f = vi.spyOn(globalThis, "fetch").mockImplementation(async () => reply(200, { content: "", tool_calls: [{ id: "1", type: "function", function: { name: "menu", arguments: "{}" } }] }));
-    await ask(); expect(f).toHaveBeenCalledTimes(6); f.mockRestore();
+    await ask(); expect(f).toHaveBeenCalledTimes(9); f.mockRestore();
   });
 });

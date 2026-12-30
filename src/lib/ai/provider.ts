@@ -19,7 +19,7 @@ export function aiConfig() {
   const limit = Math.floor(Number(clean(runtimeEnv("AI_DAILY_LIMIT"))));
   return {
     key: clean(runtimeEnv("AI_API_KEY")),
-    effort: clean(runtimeEnv("AI_REASONING_EFFORT")) || "medium",
+    effort: clean(runtimeEnv("AI_REASONING_EFFORT")) || "high",
     base, model, visionModel: clean(runtimeEnv("AI_VISION_MODEL")) || model, dailyLimit: limit > 0 ? limit : 150,
   };
 }

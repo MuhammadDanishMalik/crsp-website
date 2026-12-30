@@ -4,7 +4,9 @@ import { formatPKR } from "@/lib/domain/money";
 export type Tile = { label: string; value: string; change?: number; good?: "up" | "down"; note?: string };
 /** One bar has `a` (this period), and `b` when it is compared with another. Money is paisa. */
 export type Chart = { title: string; kind: "columns" | "bars"; money: boolean; names: [string] | [string, string]; points: { label: string; a: number; b?: number }[] };
-export type Visual = { title: string; period: string; against?: string; note?: string; href: string; tiles: Tile[]; charts: Chart[] };
+/** Many periods against each other, one figure at a time. The charts beside it are the same figures, for the PDF. */
+export type Board = { unit: "month" | "week"; metrics: { key: string; label: string; money: boolean; good: "up" | "down"; average?: boolean }[]; periods: { label: string; days: number; full: boolean; values: Record<string, number> }[] };
+export type Visual = { board?: Board; title: string; period: string; against?: string; note?: string; href: string; tiles: Tile[]; charts: Chart[] };
 
 export const rupees = (paisa: number) => formatPKR(Math.round(paisa / 100) * 100);
 export const show = (c: Pick<Chart, "money">, v: number) => (c.money ? rupees(v) : v.toLocaleString("en-PK"));
@@ -14,6 +16,17 @@ const nice = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB
 export const span = (from: string, to: string) => (from === to ? nice(from) : `${nice(from)} – ${nice(to)}`);
 export const changeless = (label: string, value: string): Tile => ({ label, value });
 const tile = (label: string, now: number, before: number | undefined, money: boolean, good?: "up" | "down"): Tile => ({ label, value: show({ money }, now), change: before === undefined ? undefined : changeOf(now, before), good, note: before === undefined ? undefined : `was ${show({ money }, before)}` });
+
+/** "2026-10" and "2026-10-21" as people write them. */
+export const niceDate = (t: string) => t.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (d) => nice(d)).replace(/^(\d{4})-(\d{2})$/, (_, y, m) => new Date(`${y}-${m}-15T12:00:00Z`).toLocaleDateString("en-GB", { month: "short", year: "numeric", timeZone: "UTC" }));
+
+export function boardVisual(from: string, to: string, b: Board): Visual {
+  return {
+    title: b.unit === "month" ? "Month by month" : "Week by week", period: span(from, to), href: `/admin/reports?from=${from}&to=${to}`, board: b, tiles: [],
+    note: "Full days only, today is not counted",
+    charts: b.metrics.map((m) => ({ title: `${m.label} by ${b.unit}`, kind: "bars" as const, money: m.money, names: [m.label] as [string], points: b.periods.map((p) => ({ label: p.full ? p.label : `${p.label} (${p.days} days)`, a: p.values[m.key] })) })),
+  };
+}
 
 type Dash = { from: string; to: string; days: number; sales: number; orders: number; aov: number; prevSales: number; prevOrders: number; daily: { label: string; sales: number }[]; hours: { label: string; sales: number }[]; top: { name: string; qty: number; revenue: number }[] };
 const soFar = (to: string, today: string) => (to >= today ? "Today is not over yet, so its figures are lower than a full day." : undefined);

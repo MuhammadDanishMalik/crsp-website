@@ -15,20 +15,6 @@ export function Frame({ children, footer, className, ...rest }: { children: Reac
 /** Opens and closes smoothly; closed parts cannot be reached with the keyboard. */
 export const Fold = ({ open, children }: { open: boolean; children: ReactNode }) => <div className="ai-fold" data-open={open}><div>{children}</div></div>;
 
-/** A ring with one segment per step; finished ones are filled in. */
-export function Ring({ done, total }: { done: number; total: number }) {
-  const n = Math.max(1, total), gap = n > 1 ? 14 : 0, len = 360 / n - gap;
-  const at = (deg: number) => { const r = ((deg - 90) * Math.PI) / 180; return `${(20 + 17 * Math.cos(r)).toFixed(2)} ${(20 + 17 * Math.sin(r)).toFixed(2)}`; };
-  return (
-    <span className="relative grid size-11 shrink-0 place-items-center" aria-hidden>
-      <svg viewBox="0 0 40 40" className="absolute inset-0">
-        {n === 1 ? <circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" className={done ? "stroke-foreground" : "stroke-border"} />
-          : Array.from({ length: n }, (_, i) => { const a = i * (360 / n) + gap / 2; return <path key={i} d={`M ${at(a)} A 17 17 0 ${len > 180 ? 1 : 0} 1 ${at(a + len)}`} fill="none" strokeWidth="3" strokeLinecap="round" className={i < done ? "stroke-foreground" : "stroke-border"} />; })}
-      </svg>
-      <b className="text-sm">{total || "·"}</b>
-    </span>
-  );
-}
 
 const N = 7;
 /** A small board of lights with a trail wandering over it. One canvas at 11 pictures a second: next to no work for the old shop PC. */
@@ -62,7 +48,3 @@ export function Lights() {
   }, []);
   return <canvas ref={ref} width={84} height={84} aria-hidden className="size-6" />;
 }
-/** Always black, in the light theme too, so the lights can glow. */
-export const ThinkingPill = ({ label }: { label: string }) => (
-  <div className="inline-flex max-w-full items-center gap-3 rounded-full bg-black py-2.5 pl-4 pr-5 shadow-lg ring-1 ring-white/10"><Lights /><span className="ai-shimmer-dark truncate font-semibold">{label}</span></div>
-);

@@ -12,9 +12,15 @@ export type StreamEvent =
 const PLACES: Record<string, [label: string, href: string]> = {
   dashboard: ["Dashboard", "/admin"], profit: ["Accounts: profit and loss", "/admin/accounts"], report: ["Reports", "/admin/reports"], stock: ["Inventory: stock", "/admin/inventory"],
   stock_history: ["Inventory: movement log", "/admin/inventory"], day_checklist: ["Orders, bills and expenses, day by day", "/admin/purchasing"], check_records: ["Checking records that do not fit", "/admin/inventory"],
+  missing_data: ["Which data is still missing", "/admin/inventory"], dummy_data: ["Looking for test records", ""],
+  periods: ["All periods side by side", "/admin/reports"],
+  website_look: ["Website: photos and Popular", "/"],
+  restock: ["Inventory: how long it will last", "/admin/inventory"],
   menu: ["Menu", "/admin/menu"], recipe_costs: ["Recipes: food cost", "/admin/recipes"], sadqa: ["Daily Sadqa", "/admin/sadqa"], compare: ["Dashboard: two periods side by side", "/admin"], make_pdf: ["Making the PDF", ""],
   query: ["Searching the records", "/admin/reports"], analyse: ["Sales analysis", "/admin/reports"], customers: ["Customers", "/admin/customers"], orders: ["Orders Record", "/admin/orders"], staff: ["Staff", "/admin/staff"], attendance: ["Attendance", "/admin/attendance"], payroll: ["Payroll", "/admin/payroll"], expenses: ["Expenses", "/admin/expenses"], purchases: ["Purchasing: bills and payments", "/admin/purchasing"],
   day_end: ["Accounts: cash of the day", "/admin/accounts"], deliveries: ["Deliveries and riders", "/admin/reports"], tax_invoices: ["Tax Invoices", "/admin/tax-invoices"], setup: ["Settings, printers, branches and roles", "/admin/settings"], activity: ["Activity log", "/admin"],
+  weather: ["Weather in Mianwali", ""],
+  watch: ["Compared with what is normal here", "/admin"],
   sadqa_what_if: ["Daily Sadqa: past sales recalculated", "/admin/sadqa"], suppliers: ["Purchasing: suppliers", "/admin/purchasing"],
 };
 const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v);
@@ -40,6 +46,7 @@ const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** In a few words, what was found there. */
 export function foundIn(p: Preview | undefined, v: Visual | undefined): string {
+  if (v?.board) { const { periods: p, unit } = v.board; return `${p.length} ${unit}${p.length > 1 ? "s" : ""} found`; }
   if (v?.tiles[0]) return `${v.tiles[0].label} ${v.tiles[0].value}`;
   if (p?.facts[0]) return `${p.facts[0][0]} ${p.facts[0][1]}`.slice(0, 48);
   const rows = p ? p.rows.length + p.more : 0;
@@ -60,7 +67,7 @@ export function previewOf(out: unknown): Preview | undefined {
   const facts: [string, string][] = [];
   let list: unknown[] = Array.isArray(out) ? out : [];
   if (isRow(out)) for (const [k, v] of Object.entries(out)) {
-    if (k === "from" || k === "to" || k === "note") continue;
+    if (k === "from" || k === "to" || k === "note" || k === "tell") continue;
     if (Array.isArray(v)) { if (!list.length && v.some(isRow)) list = v; } else if (!isRow(v) && cell(v) && facts.length < 6) facts.push([words(k), cell(v)]);
   }
   const rows = list.filter(isRow), columns = [...new Set(rows.slice(0, 4).flatMap((r) => Object.keys(r).filter((k) => cell(r[k]) !== "")))].slice(0, 4);

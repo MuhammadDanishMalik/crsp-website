@@ -8,6 +8,7 @@ import type { Nutrition } from "@/lib/domain/nutrition";
 import { loadNutritionMaps } from "./nutrition";
 import { DEFAULT_EXTRA_PER_KM, DEFAULT_SHOP, type DeliveryConfig } from "@/lib/domain/delivery-zone";
 import type { SocialLinks } from "@/lib/domain/social";
+import { siteLook } from "./site-look";
 
 export type PosModifier = { id: string; name: string; priceDelta: number; isDefault: boolean; nutrition: Nutrition | null };
 export type PosGroup = { id: string; name: string; min: number; max: number; modifiers: PosModifier[] };
@@ -107,12 +108,12 @@ async function loadPublicMenuFresh(): Promise<PublicMenu> {
   const db = await getDb();
   const branchList = await db.select().from(s.branches).where(eq(s.branches.isActive, true));
   const primaryBranch = branchList[0];
-  const posMenu = primaryBranch ? await loadPosMenu(primaryBranch.id) : null;
+  const [posMenu, look] = await Promise.all([primaryBranch ? loadPosMenu(primaryBranch.id) : null, siteLook()]);
   return {
     categories: posMenu?.categories ?? [],
     items: (posMenu?.items ?? []).map((it) => ({
       ...it,
-      description: it.description,
+      description: it.description, image: look.photos[it.id] ?? it.image,
     })),
     zones: posMenu?.zones ?? [],
     branches: branchList.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone })),

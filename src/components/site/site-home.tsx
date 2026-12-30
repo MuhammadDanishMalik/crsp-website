@@ -4,7 +4,7 @@ import { CategoryIcon } from "@/components/pos/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Phone, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
-import { dealImage, imageOf } from "@/lib/domain/menu-images";
+import { cardPhoto, dealImage, imageOf, offers, ownPhoto } from "@/lib/domain/menu-images";
 import { Logo } from "@/components/brand/logo";
 import { formatPKR } from "@/lib/domain/money";
 import { computeTotals, lineTotal } from "@/lib/domain/pricing";
@@ -26,7 +26,7 @@ const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=C
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
 
-export function SiteHome({ menu, orders, delivery, popular }: { popular: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
+export function SiteHome({ menu, orders, delivery, popular, picks }: { popular: string[]; picks: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
@@ -116,7 +116,7 @@ export function SiteHome({ menu, orders, delivery, popular }: { popular: string[
             </div>
           )}
       </div>
-      <OfferGrid items={menu.items} popular={popular} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
+      <OfferGrid items={menu.items} popular={popular} picks={picks} hours={orders.hours} closed={closed} onAdd={(i) => (i.groups.length ? setPick(i) : add(i, []))} />
 
       {deals.length > 0 && (
         <section id="deals" className="mx-auto max-w-6xl scroll-mt-20 px-4 pt-10">
@@ -283,11 +283,10 @@ const HERO = [
   { match: /oklahoma/i, src: "/site/beef-oklahoma.jpg", title: "Beef Oklahoma Smash", line: "Smashed beef with caramelised onions and melted cheese. Make it a double." },
   { match: /chicken strips/i, src: "/site/chicken-strips-1.jpg", title: "Chicken Strips", line: "Whole strips of chicken, crispy outside and juicy inside." },
 ];
-const photoOf = (i: PosItem) => dealImage(i.name) ?? HERO.find((h) => h.match.test(i.name))?.src ?? null;
 
 /** Red campaign banner: big title on the left, the dish in a round frame with an "Only Rs" sticker on the right. */
 function Hero({ items, closed, onAdd }: { items: PosItem[]; closed: boolean; onAdd: (item: PosItem) => void }) {
-  const shots = HERO.map((h) => ({ ...h, item: items.find((i) => h.match.test(i.name) && i.available) })).filter((s) => s.item);
+  const shots = HERO.map((h) => ({ ...h, item: items.find((i) => h.match.test(i.name) && i.available) })).filter((s) => s.item).map((s) => ({ ...s, src: ownPhoto(s.item!) ?? s.src }));
   const [at, setAt] = useState(0);
   useEffect(() => {
     if (shots.length < 2 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -375,11 +374,9 @@ function MenuStrip({ cats, onPick }: { cats: { id: string; name: string; icon: s
   );
 }
 
-/** Offer cards on a cream background: three of what sells most, then the shop and delivery. */
-function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[]; popular: string[]; hours: string; closed: boolean; onAdd: (item: PosItem) => void }) {
-  const ranked = popular.map((id) => items.find((i) => i.id === id)).filter((i): i is PosItem => !!i && i.available && !!photoOf(i));
-  const list = [...ranked.filter((i) => dealImage(i.name)), ...ranked.filter((i) => !dealImage(i.name))];
-  for (const i of items) { if (list.length >= 3) break; if (i.available && photoOf(i) && !list.some((x) => photoOf(x) === photoOf(i))) list.push(i); }
+/** Offer cards on a cream background: three that the owner chose or that sell most, then the shop and delivery. */
+function OfferGrid({ items, popular, picks, hours, closed, onAdd }: { items: PosItem[]; popular: string[]; picks: string[]; hours: string; closed: boolean; onAdd: (item: PosItem) => void }) {
+  const list = offers(items, popular, picks);
   const title = `${display.className} text-xl font-extrabold uppercase leading-tight`;
   return (
     <section aria-label="Popular right now" className="relative mt-8 bg-white py-14">
@@ -387,18 +384,18 @@ function OfferGrid({ items, popular, hours, closed, onAdd }: { items: PosItem[];
       <TornEdge color="#fbf5ea" />
       <div className="mx-auto grid max-w-6xl gap-5 px-4">
         <div className="grid gap-5 md:grid-cols-3">
-          {list.slice(0, 3).map((i, n) => {
+          {list.map((i, n) => {
             const red = n === 1;
-            const deal = !!dealImage(i.name);
+            const deal = !!dealImage(i.name) && !ownPhoto(i);
             return (
               <article key={i.id} className={`relative flex min-h-[170px] items-center gap-3 overflow-hidden rounded-2xl p-5 shadow-[0_12px_30px_-18px_rgba(0,0,0,.35)] transition motion-safe:hover:-translate-y-1 ${red ? "bg-[#e0261c] text-white" : "bg-white text-zinc-900"}`}>
                 <div className="relative z-10 min-w-0 flex-1">
-                  <p className={`text-[11px] font-bold uppercase tracking-wider ${red ? "text-white/80" : "text-[#d62828]"}`}>{popular[0] === i.id ? "Best seller" : "Popular"}</p>
+                  <p className={`text-[11px] font-bold uppercase tracking-wider ${red ? "text-white/80" : "text-[#d62828]"}`}>{popular[0] === i.id ? "Best seller" : popular.includes(i.id) ? "Popular" : "Recommended"}</p>
                   <h3 className={`${title} mt-1`}>{i.name.replace(/\s*\((.*)\)$/, " · $1")}</h3>
                   <p className={`${display.className} mt-3 text-2xl font-extrabold ${red ? "text-white" : "text-[#d62828]"}`}>Rs {rs(i.price)}</p>
                   {!closed && <button onClick={() => onAdd(i)} className={`mt-3 h-9 rounded-full px-5 text-xs font-bold uppercase tracking-wide ${red ? "bg-white text-[#d62828]" : "bg-[#d62828] text-white"}`}>Add to basket</button>}
                 </div>
-                <img src={photoOf(i)!} alt={i.name} onError={retryImg} className={`h-32 w-32 shrink-0 rounded-full bg-[#fbf5ea] shadow-lg ring-4 ${red ? "ring-white/30" : "ring-[#fbf3e8]"} ${deal ? "object-cover object-[50%_72%]" : "object-cover"}`} />
+                <img src={cardPhoto(i)!} alt={i.name} onError={retryImg} className={`h-32 w-32 shrink-0 rounded-full bg-[#fbf5ea] shadow-lg ring-4 ${red ? "ring-white/30" : "ring-[#fbf3e8]"} ${deal ? "object-cover object-[50%_72%]" : "object-cover"}`} />
               </article>
             );
           })}

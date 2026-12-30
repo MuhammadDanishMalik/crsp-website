@@ -2,6 +2,7 @@ import { requireSession } from "@/lib/auth/session";
 import { accessibleBranches } from "@/lib/queries/branches";
 import { Logo } from "@/components/brand/logo";
 import { NavLink } from "./nav-link";
+import { AiMarks } from "./ai-marks";
 import { BranchSwitcher } from "./branch-switcher";
 import { ThemeToggle } from "./theme-toggle";
 import {
@@ -94,8 +95,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       </aside>
 
       {/* Main Content Area */}
-      <main className="flex-1 overflow-y-auto p-6 scroll-thin">
+      <main className="relative flex-1 overflow-y-auto p-6 scroll-thin">
         {children}
+        <AiMarks />
       </main>
     </div>
   );

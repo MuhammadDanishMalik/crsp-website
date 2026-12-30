@@ -4,8 +4,13 @@ import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { UserError, type R } from "@/lib/actions/_guard";
-import { recordWastage, stockCount } from "@/lib/actions/inventory";
-import { createPurchase, saveSupplier } from "@/lib/actions/purchasing";
+import { deleteExpense, saveExpense } from "@/lib/actions/expenses";
+import { recordWastage, saveIngredient, saveRecipe, stockCount } from "@/lib/actions/inventory";
+import { saveCategory, saveItem } from "@/lib/actions/menu";
+import { createPurchase, paySupplier, saveSupplier } from "@/lib/actions/purchasing";
+import { voidOrder } from "@/lib/actions/refunds";
+import { recordSadqaGiven } from "@/lib/actions/sadqa";
+import { setWebsiteOrdering } from "@/lib/actions/settings";
 import { audit } from "@/lib/auth/audit";
 import { requirePermission, type Session } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
@@ -14,6 +19,9 @@ import type { Permission } from "@/lib/domain/permissions";
 import { absorbIntoLaterCount, applyMovement } from "@/lib/inventory/stock";
 import { publish } from "@/lib/realtime/bus";
 import { startOf } from "./facts";
+import { LOOK, PHOTO, PHOTO_NAME, PICKS, siteLook } from "@/lib/queries/site-look";
+import { appImageOf } from "@/lib/domain/menu-images";
+import { touched, type Touched } from "./touched";
 
 /**
  * The assistant never writes to the shop's data. It can only leave a PROPOSAL (a row in the audit log); a person reads the card, which
@@ -30,15 +38,31 @@ const change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("menu_show"), itemIds: z.array(id).min(1), show: z.boolean() }),
   z.object({ kind: z.literal("menu_sold_out"), itemIds: z.array(id).min(1), soldOut: z.boolean() }),
   z.object({ kind: z.literal("sadqa_percent"), itemIds: z.array(id).min(1), percent: z.number().min(0).max(100) }),
+  z.object({ kind: z.literal("menu_price"), itemId: id, oldPaisa: z.number().int(), newPaisa: z.number().int().positive() }),
+  z.object({ kind: z.literal("menu_item"), name: z.string().min(1).max(80), categoryId: id, priceRupees: z.number().positive() }),
+  z.object({ kind: z.literal("expense"), categoryId: id, date: day, amountRupees: z.number().positive(), source: z.enum(["cash", "bank", "card", "wallet"]), description: z.string().max(200) }),
+  z.object({ kind: z.literal("menu_edit"), itemId: id, name: z.string().min(1).max(80).optional(), categoryId: id.optional() }),
+  z.object({ kind: z.literal("menu_category"), name: z.string().min(1).max(40) }),
+  z.object({ kind: z.literal("recipe"), items: z.array(z.object({ itemId: id, lines: z.array(z.object({ ingredientId: id, qty: z.number().positive(), unitId: id })).min(1) })).min(1) }),
+  z.object({ kind: z.literal("cost_price"), lines: z.array(z.object({ ingredientId: id, paisa: z.number().int().positive() })).min(1) }),
+  z.object({ kind: z.literal("ingredient"), name: z.string().min(1).max(80), unitId: id, paisa: z.number().int().min(0), reorder: z.number().min(0) }),
+  z.object({ kind: z.literal("supplier_payment"), supplierId: id, amountRupees: z.number().positive(), method: z.enum(["cash", "bank", "jazzcash", "easypaisa", "cheque"]) }),
+  z.object({ kind: z.literal("sadqa_given"), date: day, amountRupees: z.number().positive(), note: z.string().max(160) }),
+  z.object({ kind: z.literal("website_orders"), open: z.boolean(), message: z.string().max(240), hours: z.string().max(80) }),
+  z.object({ kind: z.literal("order_cancel"), orderId: id, reason: z.string().min(2).max(120) }),
+  z.object({ kind: z.literal("remove_dummy"), items: z.array(z.object({ what: z.enum(["order", "expense", "supplier", "ingredient", "menu item"]), id, name: z.string().max(200) })).min(1).max(60) }),
+  z.object({ kind: z.literal("website_photo"), itemId: id, file: z.string().regex(PHOTO_NAME).nullable() }),
+  z.object({ kind: z.literal("website_popular"), itemIds: z.array(id).max(3) }),
   z.object({ kind: z.literal("remember"), fact: z.string().min(3).max(300) }),
   z.object({ kind: z.literal("forget"), memoryId: id }),
 ]);
 export type Change = z.infer<typeof change>;
-export type Card = { id: string; title: string; lines: string[]; warnings: string[] };
+export type Card = { id: string; title: string; lines: string[]; warnings: string[]; /** the new photo, to look at before Approve */ image?: string };
 
 export const NEEDS: Record<Change["kind"], Permission> = {
   opening_stock: "inventory.adjust", stock_count: "inventory.adjust", wastage: "inventory.wastage", purchase: "purchasing.manage",
-  menu_show: "menu.manage", menu_sold_out: "menu.availability", sadqa_percent: "sadqa.manage", remember: "dashboard.view", forget: "dashboard.view",
+  menu_show: "menu.manage", menu_sold_out: "menu.availability", sadqa_percent: "sadqa.manage", menu_price: "menu.price", menu_item: "menu.manage", expense: "expense.create",
+  menu_edit: "menu.manage", menu_category: "menu.manage", recipe: "inventory.recipes", cost_price: "inventory.adjust", ingredient: "inventory.adjust", supplier_payment: "purchasing.pay_supplier", sadqa_given: "sadqa.manage", website_orders: "settings.business", order_cancel: "order.void", remove_dummy: "money.view", website_photo: "menu.manage", website_popular: "menu.manage", remember: "dashboard.view", forget: "dashboard.view",
 };
 const LIFE_MS = 30 * 60_000;
 
@@ -54,7 +78,7 @@ export async function propose(session: Session, raw: Change, card: Omit<Card, "i
 /** The decision row's id is made from the proposal's id: the database itself refuses a second decision (double click, two tabs, retry). */
 const decisionId = (pid: string) => { const h = createHash("sha256").update(`ai-decision:${pid}`).digest("hex"); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
 
-export async function decide(session: Session, pid: string, approve: boolean): Promise<R> {
+export async function decide(session: Session, pid: string, approve: boolean): Promise<R & { touched?: Touched }> {
   const db = await getDb();
   const [p] = await db.select().from(s.auditLogs).where(and(eq(s.auditLogs.id, pid), eq(s.auditLogs.action, "ai.proposal"), eq(s.auditLogs.actorId, session.staffId)));
   if (!p) return { ok: false, error: "This suggestion was not found" };
@@ -67,7 +91,9 @@ export async function decide(session: Session, pid: string, approve: boolean): P
   if (!approve) return { ok: true, message: "Nothing was changed." };
   const r = await apply(session, c);
   if (!r.ok) await audit(session, { action: "ai.failed", entity: "ai_proposal", entityId: pid, reason: r.error });
-  return r;
+  if (!r.ok) return r;
+  const where = await touched(c).catch((e) => { console.error("[ai] touched", e); return null; }); // only for show: the change is already saved
+  return where ? { ...r, touched: where } : r;
 }
 
 async function apply(session: Session, c: Change): Promise<R> {
@@ -112,6 +138,82 @@ async function apply(session: Session, c: Change): Promise<R> {
       await audit(session, { action: "sadqa.rule", entity: "menu_item", entityId: c.itemIds.join(","), after: { percent: c.percent, by: "ai" } });
       revalidatePath("/admin/sadqa");
       return done(`Sadqa is now ${c.percent}% on ${c.itemIds.length} item${c.itemIds.length > 1 ? "s" : ""}, for sales from now on.`);
+    }
+    case "menu_price": {
+      const row = and(eq(s.branchMenuItems.branchId, session.branchId), eq(s.branchMenuItems.itemId, c.itemId));
+      const [[item], [own]] = await Promise.all([db.select().from(s.menuItems).where(eq(s.menuItems.id, c.itemId)), db.select().from(s.branchMenuItems).where(row)]);
+      if (!item) return { ok: false, error: "Item not found" };
+      const branchPrice = own?.price ?? null; // a branch may have its own price: that is the one the till uses
+      if ((branchPrice ?? item.basePrice) !== c.oldPaisa) return { ok: false, error: "The price was changed in the meantime. Ask again." };
+      if (branchPrice !== null) await db.update(s.branchMenuItems).set({ price: c.newPaisa, updatedAt: new Date() }).where(row);
+      else await db.update(s.menuItems).set({ basePrice: c.newPaisa, updatedAt: new Date() }).where(eq(s.menuItems.id, c.itemId));
+      await audit(session, { action: "menu.item.update", entity: "menu_item", entityId: c.itemId, before: { price: c.oldPaisa }, after: { price: c.newPaisa, by: "ai" } });
+      menuChanged(session);
+      return done(`${item.name} now costs Rs ${(c.newPaisa / 100).toLocaleString("en-PK")}.`);
+    }
+    case "menu_item": {
+      const r = await saveItem({ name: c.name, categoryId: c.categoryId, priceRupees: c.priceRupees, isFavourite: false, groupIds: [] });
+      if (!r.ok) return r;
+      menuChanged(session);
+      return done(`${c.name} is on the menu. Add its recipe, so that stock and profit are right.`);
+    }
+    case "expense": {
+      const r = await saveExpense({ categoryId: c.categoryId, date: c.date, amountRupees: c.amountRupees, source: c.source, description: c.description || undefined });
+      return r.ok ? done(`Expense of ${c.date} saved.`) : r;
+    }
+    case "menu_edit": {
+      const [old] = await db.select().from(s.menuItems).where(eq(s.menuItems.id, c.itemId));
+      if (!old) return { ok: false, error: "Item not found" };
+      const to = { name: c.name ?? old.name, categoryId: c.categoryId ?? old.categoryId };
+      await db.update(s.menuItems).set({ ...to, updatedAt: new Date() }).where(eq(s.menuItems.id, c.itemId));
+      await audit(session, { action: "menu.item.update", entity: "menu_item", entityId: c.itemId, before: { name: old.name, categoryId: old.categoryId }, after: { ...to, by: "ai" } });
+      const kept = appImageOf({ name: old.name }); // the website finds its own photos by name: a new name must not lose the photo
+      if (kept && appImageOf({ name: to.name }) !== kept && !(await siteLook()).photos[c.itemId]) await audit(session, { action: PHOTO, entity: LOOK, entityId: c.itemId, after: { photo: kept } });
+      menuChanged(session);
+      return done(`${to.name} saved.`);
+    }
+    case "website_photo": {
+      await audit(session, { action: PHOTO, entity: LOOK, entityId: c.itemId, after: { photo: c.file && `/api/photo/${c.file}` } });
+      menuChanged(session); revalidatePath("/");
+      return done(c.file ? "The new photo is on the website." : "The first photo is back on the website.");
+    }
+    case "website_popular": {
+      await audit(session, { action: PICKS, entity: LOOK, entityId: session.branchId, after: { ids: c.itemIds } });
+      menuChanged(session); revalidatePath("/");
+      return done(c.itemIds.length ? "Popular on the website is changed." : "Popular follows the sales again.");
+    }
+    case "menu_category": { const r = await saveCategory(c.name); if (r.ok) menuChanged(session); return r.ok ? done(`Category ${c.name} added.`) : r; }
+    case "recipe": {
+      let ok = 0;
+      for (const i of c.items) { const r = await saveRecipe(i.itemId, i.lines); if (!r.ok) return { ok: false, error: `${ok} of ${c.items.length} saved, then: ${r.error}` }; ok++; }
+      return done(`${ok} recipe${ok > 1 ? "s" : ""} saved.`);
+    }
+    case "cost_price": {
+      const old = await db.select({ id: s.ingredients.id, was: s.ingredients.avgCost }).from(s.ingredients).where(inArray(s.ingredients.id, c.lines.map((l) => l.ingredientId)));
+      await db.transaction(async (tx) => { for (const l of c.lines) await tx.update(s.ingredients).set({ avgCost: l.paisa }).where(eq(s.ingredients.id, l.ingredientId)); });
+      await audit(session, { action: "inventory.cost", entity: "ingredient", entityId: c.lines.map((l) => l.ingredientId).join(","), before: old, after: { lines: c.lines, by: "ai" } });
+      revalidatePath("/admin/inventory"); revalidatePath("/admin/recipes");
+      return done(`${c.lines.length} price${c.lines.length > 1 ? "s" : ""} saved.`);
+    }
+    case "ingredient": { const r = await saveIngredient({ name: c.name, baseUnitId: c.unitId, isImported: false, costPerUnitPaisa: c.paisa, reorderLevel: c.reorder, kcal: 0, protein: 0, carbs: 0, fat: 0 }); return r.ok ? done(`${c.name} added to stock. Put it in a recipe, so that sales take it off.`) : r; }
+    case "supplier_payment": { const r = await paySupplier({ supplierId: c.supplierId, amountRupees: c.amountRupees, method: c.method, fromDrawer: false }); return r.ok ? done("Payment written down.") : r; }
+    case "sadqa_given": { const r = await recordSadqaGiven({ date: c.date, amountRupees: c.amountRupees, note: c.note || undefined }); return r.ok ? done("Sadqa written down.") : r; }
+    case "website_orders": { const r = await setWebsiteOrdering({ open: c.open, message: c.message, hours: c.hours }); return r.ok ? done(c.open ? "The website takes orders now." : "Website orders are switched off.") : r; }
+    case "order_cancel": { const r = await voidOrder(c.orderId, c.reason); return r.ok ? done("Order cancelled. It stays in the record as cancelled.") : r; }
+    case "remove_dummy": {
+      let ok = 0; const failed: string[] = [];
+      for (const x of c.items) {
+        let r: R = { ok: true };
+        if (x.what === "order") r = await voidOrder(x.id, "Test order (removed with the AI assistant)");
+        else if (x.what === "expense") r = await deleteExpense(x.id);
+        else if (x.what === "supplier") { await requirePermission("purchasing.manage"); await db.update(s.suppliers).set({ isActive: false }).where(eq(s.suppliers.id, x.id)); }
+        else if (x.what === "ingredient") { await requirePermission("inventory.adjust"); await db.update(s.ingredients).set({ isActive: false }).where(eq(s.ingredients.id, x.id)); }
+        else { await requirePermission("menu.manage"); await db.update(s.menuItems).set({ isActive: false, updatedAt: new Date() }).where(eq(s.menuItems.id, x.id)); }
+        if (r.ok) ok++; else failed.push(`${x.name}: ${r.error}`);
+      }
+      await audit(session, { action: "ai.remove_dummy", entity: "ai_cleanup", after: { items: c.items, removed: ok, failed } });
+      menuChanged(session); for (const p of ["/admin/orders", "/admin/expenses", "/admin/inventory", "/admin/purchasing"]) revalidatePath(p);
+      return failed.length ? { ok: false, error: `${ok} removed. Not removed: ${failed.slice(0, 5).join("; ")}` } : done(`${ok} removed.`);
     }
     case "remember": await audit(session, { action: "ai.memory", entity: "ai_memory", entityId: session.branchId, after: { fact: c.fact } }); return done("Remembered.");
     case "forget": await audit(session, { action: "ai.forget", entity: "ai_memory", entityId: session.branchId, after: { memoryId: c.memoryId } }); return done("Forgotten.");
