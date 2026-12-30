@@ -6,7 +6,9 @@ export type Tile = { label: string; value: string; change?: number; good?: "up" 
 export type Chart = { title: string; kind: "columns" | "bars"; money: boolean; names: [string] | [string, string]; points: { label: string; a: number; b?: number }[] };
 /** Many periods against each other, one figure at a time. The charts beside it are the same figures, for the PDF. */
 export type Board = { unit: "month" | "week"; metrics: { key: string; label: string; money: boolean; good: "up" | "down"; average?: boolean }[]; periods: { label: string; days: number; full: boolean; values: Record<string, number> }[] };
-export type Visual = { board?: Board; title: string; period: string; against?: string; note?: string; href: string; tiles: Tile[]; charts: Chart[] };
+/** A plan to act on. Money is paisa and worked out by the software. */
+export type Plan = { goal: string; when?: string; offers: { name: string; price: number; apart: number; saves: number; off: number; cost?: number; left?: number; foodPct?: number; items: { name: string; qty: number; price: number }[] }[]; steps: { when: string; who?: string; what: string }[]; checks: string[] };
+export type Visual = { plan?: Plan; board?: Board; title: string; period: string; against?: string; note?: string; href: string; tiles: Tile[]; charts: Chart[] };
 
 export const rupees = (paisa: number) => formatPKR(Math.round(paisa / 100) * 100);
 export const show = (c: Pick<Chart, "money">, v: number) => (c.money ? rupees(v) : v.toLocaleString("en-PK"));
@@ -86,3 +88,11 @@ export function customersVisual(c: { total: number; ordered: number; repeat: num
     charts: top.length ? [{ title: found ? "Orders of the customers found" : "Orders per customer", kind: "bars", money: false, names: ["Orders"], points: top.map((x) => ({ label: name(x), a: x.orders })) }, ...(c.money ? [{ title: "What they spent", kind: "bars" as const, money: true, names: ["Spent"] as [string], points: top.map((x) => ({ label: name(x), a: x.spent })) }] : [])] : [],
   };
 }
+
+/** A plan as plain lines, for the PDF and for the AI's memory of what it showed. */
+export const planLines = (p: Plan): string[] => [
+  p.goal,
+  ...p.offers.flatMap((o) => [`${o.name}: ${rupees(o.price)} instead of ${rupees(o.apart)}`, ...o.items.map((i) => `• ${i.qty} × ${i.name}`), ...(o.cost === undefined ? [] : [`Food cost ${rupees(o.cost)} (${o.foodPct}%), left after food ${rupees(o.left!)}`])]),
+  ...p.steps.map((s, i) => `${i + 1}. ${[s.when, s.who].filter(Boolean).join(", ")}: ${s.what}`),
+  ...p.checks.map((c) => `✓ ${c}`),
+];

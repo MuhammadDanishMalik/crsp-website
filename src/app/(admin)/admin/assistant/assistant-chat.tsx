@@ -7,12 +7,14 @@ import { askServer } from "./ask-server";
 import type { Touched } from "@/lib/ai/touched";
 import type { Part } from "@/lib/ai/missing";
 import { markPage } from "../ai-marks";
+import { AnswerText } from "./answer-text";
 import { MicButton } from "./mic";
 import { Replay } from "./replay";
 import { enter, loadMotion } from "./motion";
 import { Frame } from "./frame";
 import { downloadPdf } from "./pdf";
 import { Run, type Timed } from "./steps-view";
+import { planLines } from "@/lib/ai/visuals";
 import type { Starter } from "@/lib/ai/starters";
 import type { Finding } from "@/lib/ai/watch";
 import { Welcome } from "./welcome";
@@ -38,22 +40,17 @@ async function shrink(file: File): Promise<string> {
 /** The cards that belong to the answer. The AI often looks twice, the second time better: only the last card of a kind stays, and at most two. */
 const visualsOf = (m: Item) => {
   const last = [...new Map((m.steps ?? []).flatMap((s) => (s.visual ? [[s.visual.title, s.visual] as const] : []))).values()];
+  const plan = (m.steps ?? []).findLast((s) => s.visual?.plan)?.visual; // the plan is the answer: what it was worked out from stays under its steps
+  if (plan) return [plan];
   const board = last.findLast((v) => v.board); // months side by side say it all: no second card about the same thing
   if (board) return [board];
   return last.length > 2 ? [last[0], last[last.length - 1]] : last;
 };
 
-/** The answer as plain text on the page; every word on its own, so it can come in one by one. */
-const Answer = ({ text, fresh }: { text: string; fresh?: boolean }) => text.split("\n").filter((l) => l.trim()).map((l, k, lines) => {
-  const point = /^\s*[-•]\s+/.test(l), words = l.replace(/^\s*[-•]\s+/, "").split(" ");
-  const no = point ? lines.slice(0, k + 1).filter((x) => /^\s*[-•]\s+/.test(x)).length : 0;
-  return <div key={k} data-line dir="auto" className={cn(point && "relative ps-9")}>{point && <span aria-hidden className="absolute start-0 top-0.5 grid size-6 place-items-center rounded-lg bg-surface-2 text-xs font-medium tabular-nums text-muted">{no}</span>}{!fresh ? words.join(" ") : words.map((w, i) => <span key={i}><span data-word className="inline-block max-w-full">{w}</span>{i < words.length - 1 ? " " : ""}</span>)}</div>;
-});
-
 /** What the AI is told about earlier messages, with the decisions on its cards. */
 const asTurn = (m: Item) => ({
   role: m.role,
-  text: [m.text, ...(m.files?.length ? [`[Attached earlier: ${m.files.join(", ")}]`] : []), ...(m.cards ?? []).map((c) => `[Card "${c.title}": ${c.lines.join("; ")}. ${c.state === "approved" ? `APPROVED and saved. ${c.result ?? ""}` : c.state === "rejected" ? "REJECTED by the person, nothing changed." : c.state === "failed" ? `Not saved: ${c.result}` : "Not decided yet."}]`)].filter(Boolean).join("\n").slice(0, 8000) || "…",
+  text: [m.text, ...visualsOf(m).flatMap((v) => (v.plan ? [`[Plan on the screen: ${v.title}. ${planLines(v.plan).join(" / ")}]`] : [])), ...(m.files?.length ? [`[Attached earlier: ${m.files.join(", ")}]`] : []), ...(m.cards ?? []).map((c) => `[Card "${c.title}": ${c.lines.join("; ")}. ${c.state === "approved" ? `APPROVED and saved. ${c.result ?? ""}` : c.state === "rejected" ? "REJECTED by the person, nothing changed." : c.state === "failed" ? `Not saved: ${c.result}` : "Not decided yet."}]`)].filter(Boolean).join("\n").slice(0, 8000) || "…",
 });
 
 async function decideOnServer(id: string, approve: boolean): Promise<{ ok: boolean; error?: string; message?: string; touched?: Touched }> {
@@ -169,7 +166,7 @@ export function AssistantChat({ starters, findings, missing, weather, branch, me
         {items.map((m, i) => (m.role === "user" && (items[i + 1]?.role === "assistant" || (busy && i === items.length - 1)) ? null : // shown inside the card of its answer
           <div key={i} data-from={m.role} ref={m.fresh ? enter : undefined} className={cn("flex flex-col gap-2", m.role === "user" ? "items-end" : "items-start")}>
             {m.role === "user" ? <div dir="auto" className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl bg-brand px-4 py-3 leading-relaxed text-brand-fg">{m.text}{!!m.files?.length && <span className="mt-1 block text-sm opacity-80">{m.files.join(", ")}</span>}</div>
-              : <Run question={items[i - 1]?.text || "Read this and enter it."} files={items[i - 1]?.files} steps={m.steps ?? []} visuals={visualsOf(m)} ms={m.ms} bad={m.error} answer={m.text ? <Answer text={m.text} fresh={m.fresh} /> : undefined}
+              : <Run question={items[i - 1]?.text || "Read this and enter it."} files={items[i - 1]?.files} steps={m.steps ?? []} visuals={visualsOf(m)} ms={m.ms} bad={m.error} answer={m.text ? <AnswerText text={m.text} fresh={m.fresh} /> : undefined}
                 action={!m.error && <Button data-card={m.pdf || undefined} variant={m.pdf ? "primary" : "secondary"} className="rounded-full" onClick={() => void savePdf(i)}><FileDown size={16} /> {m.pdf ? "Download PDF" : "PDF"}</Button>} />}
             {m.cards?.map((c) => (
               <Frame key={c.id} data-card aria-label={c.title} className={cn(!c.state && "ring-2 ring-accent")}

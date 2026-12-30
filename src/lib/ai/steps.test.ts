@@ -10,7 +10,7 @@ describe("assistant steps", () => {
   it("takes the next questions off the answer", () => {
     expect(splitNext("Sale achi rahi.\n\nNEXT: Kal kaisa tha? | Kaunsa item zyada bika? | Munafa?")).toEqual({ reply: "Sale achi rahi.", next: ["Kal kaisa tha?", "Kaunsa item zyada bika?", "Munafa?"] });
     expect(splitNext("आज 5 ऑर्डर।\n**NEXT:**\n- कल कैसा था?\n- कौन सा आइटम?").next).toEqual(["कल कैसा था?", "कौन सा आइटम?"]);
-    expect(splitNext("**Theek** hai.\nNEXT: 29 Dec ko kya bika? | 1. Munafa kitna tha?")).toEqual({ reply: "Theek hai.", next: ["29 Dec ko kya bika?", "Munafa kitna tha?"] });
+    expect(splitNext("**Theek** hai.\n**NEXT:** 29 Dec ko kya bika? | 1. Munafa kitna tha?")).toEqual({ reply: "**Theek** hai.", next: ["29 Dec ko kya bika?", "Munafa kitna tha?"] });
     expect(splitNext("What comes next: rest")).toEqual({ reply: "What comes next: rest", next: [] });
   });
   it("says what was found", () => { expect(foundIn(previewOf([{ a: 1 }, { a: 2 }]), undefined)).toBe("2 records"); expect(foundIn(undefined, undefined)).toBe("Nothing recorded"); });

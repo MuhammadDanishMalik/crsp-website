@@ -14,6 +14,7 @@ const PLACES: Record<string, [label: string, href: string]> = {
   stock_history: ["Inventory: movement log", "/admin/inventory"], day_checklist: ["Orders, bills and expenses, day by day", "/admin/purchasing"], check_records: ["Checking records that do not fit", "/admin/inventory"],
   missing_data: ["Which data is still missing", "/admin/inventory"], dummy_data: ["Looking for test records", ""],
   periods: ["All periods side by side", "/admin/reports"],
+  plan: ["Putting the plan together", ""],
   website_look: ["Website: photos and Popular", "/"],
   restock: ["Inventory: how long it will last", "/admin/inventory"],
   menu: ["Menu", "/admin/menu"], recipe_costs: ["Recipes: food cost", "/admin/recipes"], sadqa: ["Daily Sadqa", "/admin/sadqa"], compare: ["Dashboard: two periods side by side", "/admin"], make_pdf: ["Making the PDF", ""],
@@ -46,6 +47,7 @@ const isRow = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 
 /** In a few words, what was found there. */
 export function foundIn(p: Preview | undefined, v: Visual | undefined): string {
+  if (v?.plan) return `${v.plan.steps.length} steps`;
   if (v?.board) { const { periods: p, unit } = v.board; return `${p.length} ${unit}${p.length > 1 ? "s" : ""} found`; }
   if (v?.tiles[0]) return `${v.tiles[0].label} ${v.tiles[0].value}`;
   if (p?.facts[0]) return `${p.facts[0][0]} ${p.facts[0][1]}`.slice(0, 48);
@@ -55,7 +57,7 @@ export function foundIn(p: Preview | undefined, v: Visual | undefined): string {
 
 /** The answer, and the questions the AI offers next (its last line, "NEXT: a | b | c"). */
 export function splitNext(raw: string): { reply: string; next: string[] } {
-  const text = raw.replace(/\*\*|__/g, "").replace(/^#+\s+/gm, "").replace(/^(\s*[-•]\s+)(?:[-•]\s+)+/gm, "$1").replace(/^\s*[-•]\s*/, ""); // plain text on the page
+  const text = raw.replace(/^(\s*[-•]\s+)(?:[-•]\s+)+/gm, "$1");
   const m = /(?:^|\n)[ \t>*_-]*NEXT[*_ \t]*:([\s\S]*)$/i.exec(text);
   if (!m) return { reply: text.trim(), next: [] };
   const next = m[1].split(/[|\n]/).map((q) => q.replace(/^[\s\-*•]*(?:\d{1,2}[.)]\s+)?|[\s*]+$/g, "")).filter((q) => q.length > 3 && q.length <= 120);

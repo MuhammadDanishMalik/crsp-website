@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { Board, Segments } from "./board";
 import { Frame } from "./frame";
 import { enterVisual } from "./motion";
+import { PlanCard } from "./plan-card";
 import { Roll } from "./roll";
 
 function Change({ t }: { t: Tile }) {
@@ -57,7 +58,8 @@ function Bars({ c }: { c: Chart }) {
 const Plain = ({ footer, children, ...rest }: React.ComponentProps<"section"> & { footer?: React.ReactNode }) => { void footer; return <section {...rest} className="rounded-2xl border border-border p-3 sm:p-4">{children}</section>; };
 
 /** Dashboard-style cards and charts for one part of an answer. `still`: it already came in while the assistant was working. */
-export function VisualCard({ v, still, bare }: { v: Visual; still?: boolean; bare?: boolean }) {
+export const VisualCard = (p: { v: Visual; still?: boolean; bare?: boolean }) => (p.v.plan ? <PlanCard v={p.v} still={p.still} /> : <Figures {...p} />);
+function Figures({ v, still, bare }: { v: Visual; still?: boolean; bare?: boolean }) {
   const [open, setOpen] = useState(0), many = v.charts.length > 1, shown = v.board ? [] : many ? [v.charts[open] ?? v.charts[0]] : v.charts;
   const Box = bare ? Plain : Frame;
   return (

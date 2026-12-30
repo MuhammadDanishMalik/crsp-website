@@ -1,7 +1,7 @@
 import "server-only";
 import type { Session } from "@/lib/auth/session";
 import { businessDate } from "@/lib/domain/dates";
-import { firstOrderDate } from "@/lib/queries/dashboard";
+import { addDays, firstOrderDate } from "@/lib/queries/dashboard";
 import { missingSafe } from "./missing";
 import { memories, type Card } from "./proposals";
 import { mayQuery, viewsFor } from "./query";
@@ -17,11 +17,27 @@ const MAX_CARDS = 5;
 /** "The card is on the screen" and the like, in the ways it is said here. */
 export const claimsCard = (t: string) => /\bcard\b[^.?!\n]{0,40}\b(laga di|bana di|lag ga|is ready|screen|tay+ar hai|below)|\bapprove (kar dein|kar den|kar do|karein|it)\b|کارڈ[^۔؟\n]{0,40}(لگا دیا|بنا دیا|تیار)/i.test(t);
 
+/** "Thu 2026-12-31, Fri 2027-01-01": the AI gets weekdays wrong when it works them out itself. */
+export const weekdays = (from: string, a: number, b: number) => Array.from({ length: b - a }, (_, i) => { const d = addDays(from, a + i); return `${new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" })} ${d}`; }).join(", ");
+
 function rules(session: Session, first: string | null, facts: { id: string; fact: string }[], missing: Awaited<ReturnType<typeof missingSafe>>) {
   const map = mayQuery(session) ? `\nViews for the query tool (link them on order_id, item_id, ingredient_id, customer_id, staff_id):\n${viewsFor(session).map(([n, v]) => `- ${n}: ${v.about}`).join("\n")}\n` : "";
-  return `You are the assistant inside CRSP POS, the software of the CRSP fast-food shop. You talk to ${session.roleName} at the branch ${session.branchName}. Today is ${businessDate()} (Pakistan). ${first ? `"Day one" is ${first}, the first day with sales, unless they say otherwise.` : "There are no sales yet."}
+  return `You are the assistant inside CRSP POS, the software of the CRSP fast-food shop. You talk to ${session.roleName} at the branch ${session.branchName}. Today is ${weekdays(businessDate(), 0, 1)} (Pakistan). The days around it: ${weekdays(businessDate(), -7, 0)}; coming: ${weekdays(businessDate(), 1, 15)}. Take the weekday of a date from here, never from memory. ${first ? `"Day one" is ${first}, the first day with sales, unless they say otherwise.` : "There are no sales yet."}
 
-Language: answer in the language and script of the person's last message (Urdu, Hindi, Roman Urdu, English). Short, plain sentences. No tables, no markdown and no ** marks; use simple lines starting with "- ". Money as Rs, whole rupees. Dates like 28 Dec, never 2026-12-28. Do not guess whether a person is a man or a woman from the name.
+Language: answer in the language and script of the person's last message (Urdu, Hindi, Roman Urdu, English). Short, plain sentences. Money as Rs, whole rupees. Dates like 28 Dec, never 2026-12-28. Do not guess whether a person is a man or a woman from the name.
+
+Shape of an answer, so it can be read at a glance (the software draws it):
+- The first line is the answer itself, one sentence, no heading above it.
+- Points: lines starting with "- ", each about one thing, and starting with two or three words that say what it is about, then a colon: "- Sab se zyada bika: Zinger, 412 orders". One line, one or two figures. Never pack several things into one point.
+- Things to do in order: lines starting with "1. ", "2. ".
+- Three or more things compared by the same two or three figures: a small table with | between the columns, at most 4 columns and 6 rows, and only when no card on the screen already shows them.
+- "## " and a short heading only when the answer has two or more separate parts. No other marks.
+
+Plans: when they ask for a plan, a deal, an offer, a campaign, or how to raise, reduce or improve something, always use the plan tool, never write the plan as text.
+- First look at the records it rests on: what sells and when (analyse), what is bought together, recipe_costs for a deal, menu for exact names, prices and the deals that already exist, watch for how staff work. Then decide; give one clear plan, not a list of ideas.
+- A deal: real items of the menu, not a copy of a deal they already have, clearly cheaper than apart (about 10 to 25%), and still leaving money after the food. Take the figures the tool gives back, never your own.
+- Every step is something a person can do on that day in this shop. No general advice, no steps that need money or people they did not mention. Checks name the figure from the record to beat.
+- Then write at most 3 short lines: why this plan, from the figures, and what is uncertain. For a deal, end by asking if it should go on the menu.
 
 Figures: every figure must come from a tool in this conversation. Never guess, estimate or do long sums yourself. Today is not over: "last 7 days", "last week" and comparisons use full days and end yesterday, unless they ask about today; compare periods of the same length. If a tool gives an error or nothing, say so. Say which days a figure covers.
 
@@ -107,7 +123,7 @@ export async function answer(session: Session, turns: Turn[], images: string[], 
     const messages: Msg[] = [{ role: "system", content: rules(session, first, facts, missing) }, ...turns.slice(0, -1).map((t): Msg => ({ role: t.role, content: t.text })), { role: "user", content }];
     const tools = toolSpecs(session), cards: Card[] = [];
     const seen = new Map<string, string>();
-    let pdf = false;
+    let pdf = false, planned = false;
     const reading = [...images.map((_, i) => ({ id: `photo${i}`, label: "Reading the photo", detail: images.length > 1 ? `${i + 1} of ${images.length}` : "" })), ...(file ? [{ id: "file", label: "Reading the file", detail: file.name }] : [])];
     for (const r of reading) tell({ t: "step", step: { ...r, state: "run" } });
     let emptied = false, checked = false;
@@ -132,6 +148,7 @@ export async function answer(session: Session, turns: Turn[], images: string[], 
         let out = seen.get(key); // the same call twice: same answer, no second card
         if (out === undefined) {
           if (t.function.name.startsWith("propose_") && cards.length >= MAX_CARDS) out = "Error: enough cards for now. Let the person decide these first.";
+          else if (planned && t.function.name.startsWith("propose_")) out = "Error: the person has not read the plan yet. Ask in your answer whether you should prepare it; the card comes after their yes.";
           else if (t.function.name === "propose_remove_dummy" && !asked) out = "Error: the person has not seen the list yet. Name the records that look like tests, with the reason, and ask which of them really are. The card comes after their answer.";
           else {
             const step = describeStep(`${call}-${t.id}`, t.function.name, t.function.arguments);
@@ -139,7 +156,8 @@ export async function answer(session: Session, turns: Turn[], images: string[], 
             const x = await runTool(session, t.function.name, t.function.arguments, images);
             out = x.text; if (x.card) cards.push(x.card);
             if (t.function.name === "make_pdf") pdf = true;
-            const preview = previewOf(x.data), failed = out.startsWith("Error:");
+            if (x.visual?.plan) planned = true;
+            const preview = x.visual?.plan ? undefined : previewOf(x.data), failed = out.startsWith("Error:");
             tell({ t: "step", step: { ...step, state: failed && t.function.name !== "query" ? "error" : "done", preview, visual: x.visual, found: failed && t.function.name === "query" ? "Trying another way" : failed || x.card || t.function.name === "make_pdf" ? undefined : foundIn(preview, x.visual) } });
           }
           seen.set(key, out);

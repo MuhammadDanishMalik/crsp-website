@@ -1,4 +1,5 @@
-import { show, type Visual } from "@/lib/ai/visuals";
+import { plain } from "@/lib/ai/format";
+import { planLines, show, type Visual } from "@/lib/ai/visuals";
 
 /**
  * One answer as an A4 PDF, made on this device. The pages are drawn on a canvas and stored as pictures: the browser shapes
@@ -82,10 +83,11 @@ function draw(a: PdfAnswer): HTMLCanvasElement[] {
         }
       }
     }
+    if (v.plan) for (const l of planLines(v.plan)) { para(l, 21); y += 6; }
     if (v.note) para(v.note, 18, MUTED);
     y += 10;
   }
-  if (a.answer) { y += 12; para(a.answer, 23); }
+  if (a.answer) { y += 12; para(plain(a.answer), 23); }
   for (const c of a.cards) { y += 22; room(110); para(c.title, 24, INK, true); for (const l of c.lines) para(l, 20); para(c.state, 20, MUTED, true); }
   pages.forEach((p, i) => { x = p.getContext("2d")!; font(17); put("Made by the CRSP assistant from the shop's records", M, H - 46, MUTED); put(`${i + 1} / ${pages.length}`, W - M, H - 46, MUTED, "right"); });
   return pages;

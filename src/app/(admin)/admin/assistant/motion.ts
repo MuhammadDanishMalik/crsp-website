@@ -15,7 +15,7 @@ const weak = () => ((navigator as Navigator & { deviceMemory?: number }).deviceM
 export function enter(el: HTMLElement | null) {
   if (!el || !gsap || el.dataset.shown) return;
   el.dataset.shown = "1";
-  const q = (s: string) => el.querySelectorAll(s), words = q("[data-word]"), long = Math.min(2.2, words.length * 0.035);
+  const q = (s: string) => el.querySelectorAll(s), words = q("[data-word]"), long = Math.min(1.1, words.length * 0.02);
   const t = gsap.timeline({ defaults: { ease: "power2.out", clearProps: "transform,opacity,filter" } });
   if (!weak() && words.length) t.from(words, { opacity: 0, filter: "blur(8px)", y: 4, duration: 0.45, stagger: { amount: long } }, 0);
   else if (q("[data-line]").length) t.from(q("[data-line]"), { y: 8, opacity: 0, duration: 0.3, stagger: { amount: 0.5 } }, 0);

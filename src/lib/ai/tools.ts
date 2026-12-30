@@ -23,13 +23,14 @@ import { query } from "./query";
 import * as office from "./office";
 import { lasts, restock, usage } from "./restock";
 import { missingData } from "./missing";
+import { planOf } from "./plan";
 import { suspects } from "./dummy";
 import { loadPublicMenu, popularItemIds, websiteOrderStatus } from "@/lib/queries/menu";
 import { keepPhoto, siteLook } from "@/lib/queries/site-look";
 import { cardPhoto, imageOf, inBanner, offers, ownPhoto } from "@/lib/domain/menu-images";
 import { watch } from "./watch";
 import { hasWeather, weather } from "./weather";
-import { boardVisual, niceDate, span, type Board, compareVisual, customersVisual, profitVisual, sadqaVisual, salesVisual, type Visual } from "./visuals";
+import { rupees, boardVisual, niceDate, span, type Board, compareVisual, customersVisual, profitVisual, sadqaVisual, salesVisual, type Visual } from "./visuals";
 
 /** A problem the AI can put right itself (wrong name, missing date): goes back to it as the tool's answer. */
 class Ask extends Error {}
@@ -153,6 +154,15 @@ const TOOLS: Tool[] = [
   tool("tax_invoices", ["settings.tax_authority"], "FBR / PRA invoices: how many are sent, waiting or failed, and the errors.", z.object({}), async (_, session) => office.taxInvoices(session)),
   tool("setup", [], "The settings: payment methods, tax rules, delivery charges, loyalty, promo codes, website orders open or closed, tills, printers, kitchen stations, branches, roles and what each role may do.", z.object({}), async (_, session) => office.setup(session)),
   tool("activity", ["audit.view"], "Log of who did what in the software, newest first (up to 80).", z.object({ ...range, person: z.string().max(60).optional() }), async (a, session) => { const { from, to } = await days(session, a); return office.activity(session, from, to, a.person); }),
+  tool("plan", ["menu.view"], "Shows a plan as one clear card: the aim, up to three offers or deals, the steps with day and person, and how to see that it works. Use it for EVERY request for a plan, a deal, an offer, a campaign, a strategy or 'how do I raise/reduce/improve …'. Look at the records first. The software works out what the items cost apart, the saving, the food cost and what is left: read its answer, and call it again with a better price if something stands under careful. The last call is the one the person sees.", z.object({
+    title: z.string().min(3).max(70).describe("Short name of the plan"), goal: z.string().min(10).max(240).describe("The aim in one sentence, with the figure from the record it starts from"), when: z.string().max(60).optional().describe("Period, like 31 Dec – 3 Jan"),
+    offers: z.array(z.object({ name: z.string().min(2).max(40), price: z.number().positive().max(100_000).describe("Rupees for the whole deal"), items: z.array(z.object({ item: z.string().describe("Exact name on the menu"), qty: z.number().int().min(1).max(50) })).min(1).max(8) })).max(3).default([]).describe("Only for a deal or offer made of menu items"),
+    steps: z.array(z.object({ when: z.string().min(1).max(40), who: z.string().max(40).optional(), what: z.string().min(5).max(200).describe("One thing to do, concrete") })).min(2).max(7), checks: z.array(z.string().min(5).max(160)).min(1).max(3).describe("What to look at in the record afterwards, with the figure to beat"),
+  }), async (a, session) => {
+    const items = (await menu()).filter((m) => m.active);
+    const { visual, careful } = await planOf(session, { ...a, offers: a.offers.map((o) => ({ ...o, items: o.items.map((x) => ({ item: pick("menu item", x.item, items), qty: x.qty })) })) });
+    return new Shown({ tell: "The person sees the whole plan as a card. Do not write it out again and do not talk about the card or about approving: say in at most 3 short lines why this plan, from the figures, and what is uncertain.", offers: visual.plan!.offers.map((o) => ({ name: o.name, price: rupees(o.price), boughtApart: rupees(o.apart), guestSaves: `${rupees(o.saves)} (${o.off}%)`, foodCost: o.cost === undefined ? "not known" : `${rupees(o.cost)} (${o.foodPct}%)`, leftAfterFood: o.left === undefined ? undefined : rupees(o.left) })), careful }, visual);
+  }),
   tool("make_pdf", [], "Call this when the person asks for a PDF. The software makes it from this answer and its cards, or from the previous answer if this one has no cards.", z.object({}), async () => ({ tell: "A PDF button is on the screen under this answer. Say so in one short line." })),
   tool("report", [], `Any report of the software. Keys: ${REPORT_KEYS.map((r) => `${r.key} (${r.description})`).join("; ")}`, z.object({ key: z.enum(REPORT_KEYS.map((r) => r.key) as [string, ...string[]]), ...range }), async (a, session) => {
     const def = REPORT_KEYS.find((r) => r.key === a.key)!;

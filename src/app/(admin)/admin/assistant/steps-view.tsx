@@ -56,12 +56,29 @@ function Branch({ step, open, onToggle }: { step: Timed; open: boolean; onToggle
   );
 }
 
+/** Words that ask for a plan: its outline can stand there from the start. */
+const wantsPlan = (q: string) => /\bplan\b|strateg|campaign|\b(new|nayi|naya|nai|strong|special)\b.{0,20}\b(deal|offer)\b|\b(deal|offer)\b.{0,12}\b(bana|do\b|suggest)|پلان|منصوب|प्लान/i.test(q);
+/** The plan before it is there: the same shape, so nothing jumps when it comes in. */
+function PlanOutline({ stage }: { stage: 0 | 1 | 2 }) {
+  const line = (w: string) => <div className={cn("ai-shimmer h-3 rounded-full", w)} />;
+  return (
+    <div className="relative mb-4 space-y-5 rounded-2xl border border-border bg-surface p-4 sm:ml-8">
+      <ol className="flex flex-wrap gap-x-5 gap-y-2 text-xs">{["Reading the records", "Working out the plan", "Plan ready"].map((s, i) => <li key={s} className={cn("flex items-center gap-1.5", i === stage ? "font-semibold" : "text-muted")}>{i < stage ? <Check size={14} className="text-success" /> : i === stage ? <LoaderCircle size={14} className="animate-spin motion-reduce:animate-none" /> : <span className="size-3.5 rounded-full border border-border" />}{s}</li>)}</ol>
+      <div aria-hidden className="space-y-5"><div className="space-y-2.5"><div className="ai-shimmer h-5 w-1/2 rounded-full" />{line("w-11/12")}</div>
+        <div className="ai-shimmer h-24 rounded-2xl" />
+        <div className="space-y-4">{["w-4/5", "w-3/5", "w-2/3"].map((w) => <div key={w} className="flex gap-3"><div className="ai-shimmer size-6 rounded-lg" /><div className="flex-1 space-y-2 pt-1">{line("w-1/5")}{line(w)}</div></div>)}</div></div>
+    </div>
+  );
+}
+
 /** One question from start to end in a single card: what was asked, where it looked, the figures, the answer. */
 export function Run({ question, files, steps, visuals, live, writing, began, ms, bad, answer, action }: { question: string; files?: string[]; steps: Timed[]; visuals: Visual[]; live?: boolean; writing?: boolean; began?: number; ms?: number; bad?: boolean; answer?: ReactNode; action?: ReactNode }) {
-  const [shown, setShown] = useState<string | null>(null), [all, setAll] = useState(false);
+  const [shown, setShown] = useState<string | null>(null), [all, setAll] = useState(false), [slow, setSlow] = useState(false);
+  useEffect(() => { if (!live) return; const t = setTimeout(() => setSlow(true), 15_000); return () => clearTimeout(t); }, [live]);
   const places = new Set(steps.map((s) => s.label)).size, running = steps.find((s) => s.state === "run");
-  const list = live || all || steps.length <= 4 ? steps : steps.slice(0, 3), href = steps.find((s) => s.visual)?.href ?? steps.find((s) => s.href)?.href;
-  const say = running ? running.label.split(":")[0] : writing ? "Writing the answer" : live ? "Thinking it through" : places ? `Looked in ${places} ${places > 1 ? "places" : "place"}` : "Answered directly";
+  const planned = visuals.some((v) => v.plan), outline = !!live && !planned && (wantsPlan(question) || running?.label === "Putting the plan together");
+  const list = all || (!planned && (live || steps.length <= 4)) ? steps : planned ? [] : steps.slice(0, 3), href = steps.find((s) => s.visual)?.href ?? steps.find((s) => s.href)?.href;
+  const say = running ? running.label.split(":")[0] : writing ? "Writing the answer" : live ? (slow ? "Still working, a big question can take up to a minute" : "Thinking it through") : places ? `Looked in ${places} ${places > 1 ? "places" : "place"}` : "Answered directly";
   return (
     <section aria-label={live ? "Working on the answer" : "Answer"} role={live ? "status" : undefined} className="ai-frame w-full rounded-[1.75rem] p-1.5 shadow-sm">
       <header className="flex items-center gap-3 px-3 pb-3 pt-2.5">
@@ -75,9 +92,10 @@ export function Run({ question, files, steps, visuals, live, writing, began, ms,
           <div className="relative flex gap-3 pb-3"><span aria-hidden className="grid size-5 shrink-0 place-items-center bg-surface"><span className="size-2.5 rounded-full bg-foreground" /></span><p dir="auto" className="min-w-0 flex-1 whitespace-pre-wrap break-words font-medium leading-5">{question}{!!files?.length && <span className="mt-1 block text-sm font-normal text-muted">{files.join(", ")}</span>}</p></div>
           {steps.length > 0 && <p className="relative flex items-center gap-3 pb-4 text-sm text-muted"><span aria-hidden className="grid size-5 shrink-0 place-items-center bg-surface"><Split size={15} className="rotate-180" /></span>{steps.length === 1 ? "One place to look" : `${steps.length} things to look up`}</p>}
           {list.length > 0 && <ol>{list.map((s) => <Branch key={s.id} step={s} open={shown === s.id} onToggle={() => setShown(shown === s.id ? null : s.id)} />)}</ol>}
-          {list.length < steps.length && <button type="button" onClick={() => setAll(true)} className="relative mb-3 ml-9 min-h-9 rounded-lg px-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-foreground">Show {steps.length - list.length} more</button>}
-          {visuals.map((v) => <div key={v.title} className="relative mb-4 mt-1 bg-surface sm:ml-8"><VisualCard v={v} bare still={!live} /></div>)}
-          {live && !running && <div className="relative flex gap-3"><span className="grid size-5 shrink-0 place-items-center bg-surface"><LoaderCircle size={18} className="animate-spin text-muted motion-reduce:animate-none" /></span><div aria-hidden className="flex-1 space-y-2 pt-1">{["w-11/12", "w-4/5", "w-3/5"].map((w) => <div key={w} className={cn("ai-shimmer h-3 rounded-full", w)} />)}</div></div>}
+          {list.length < steps.length && <button type="button" onClick={() => setAll(true)} className="relative mb-3 ml-9 min-h-9 rounded-lg px-2 text-sm font-medium text-muted hover:bg-surface-2 hover:text-foreground">{planned ? "Show where it looked" : `Show ${steps.length - list.length} more`}</button>}
+          {!outline && visuals.map((v) => <div key={v.title} className="relative mb-4 mt-1 bg-surface sm:ml-8"><VisualCard v={v} bare still={!live} /></div>)}
+          {outline && <PlanOutline stage={running ? (running.label === "Putting the plan together" ? 1 : 0) : steps.length ? 1 : 0} />}
+          {live && !running && !outline && <div className="relative flex gap-3"><span className="grid size-5 shrink-0 place-items-center bg-surface"><LoaderCircle size={18} className="animate-spin text-muted motion-reduce:animate-none" /></span><div aria-hidden className="flex-1 space-y-2 pt-1">{["w-11/12", "w-4/5", "w-3/5"].map((w) => <div key={w} className={cn("ai-shimmer h-3 rounded-full", w)} />)}</div></div>}
           {answer && <div className="relative flex gap-3"><span className="h-fit bg-surface"><Tick bad={bad} /></span><div className="min-w-0 flex-1"><b className="block text-sm font-semibold leading-5">{bad ? "It stopped" : "Answer"}</b><div className="mt-2 space-y-2 leading-relaxed">{answer}</div></div></div>}
         </div>
       </div>

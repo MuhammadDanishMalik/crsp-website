@@ -28,6 +28,7 @@ import { loadPublicMenu } from "@/lib/queries/menu";
 import { clearMenuCache } from "@/lib/realtime/menu-cache";
 import { suspects } from "./dummy";
 import { missingData, sheet } from "./missing";
+import { planLines } from "./visuals";
 import { decide } from "./proposals";
 import { runTool } from "./tools";
 
@@ -176,4 +177,16 @@ describe("the website", () => {
     expect(await look()).toMatchObject({ popularChosenBy: "the owner" }); expect((await look()).popularCards[0]).toBe(five); expect((await look()).popularCards).toHaveLength(3);
     await yes("propose_website_popular", { automatic: true }); expect((await look()).popularCards).toEqual(before.popularCards);
   });
+});
+
+describe("a plan", () => {
+  const steps = [{ when: "31 Dec", what: "Put the deal on the menu" }, { when: "1 Jan", who: "Cashier", what: "Offer it with every Zinger" }], base = { title: "New Year deal", goal: "Sell more broast on New Year", steps, checks: ["More than 50 orders a day"] };
+  it("works out the money of a deal from the menu, and warns about a bad price", async () => {
+    const [x, y] = items.filter((i) => i.basePrice > 100_00).slice(0, 2), apart = x.basePrice * 2 + y.basePrice, offer = (price: number) => ({ ...base, offers: [{ name: "Box", price, items: [{ item: x.name, qty: 2 }, { item: y.name, qty: 1 }] }] });
+    const good = await call("plan", offer(Math.round(apart * 0.85 / 100))), o = good.visual!.plan!.offers[0];
+    expect(o).toMatchObject({ apart, off: 15 }); expect(o.items[0]).toMatchObject({ qty: 2, price: x.basePrice * 2 }); expect(good.card).toBeUndefined(); expect(planLines(good.visual!.plan!).join()).toContain("Offer it with every Zinger");
+    expect((await call("plan", offer(apart / 100 + 50))).text).toMatch(/not cheaper/); expect((await call("plan", offer(Math.round(apart * 0.5 / 100)))).text).toMatch(/very big discount/);
+    expect((await call("plan", { ...base, offers: [{ name: "Box", price: 500, items: [{ item: "Pizza Sushi", qty: 1 }] }] })).text).toMatch(/^Error/);
+  });
+  it("can be a plan without a deal", async () => { expect((await call("plan", base)).visual!.plan!.offers).toEqual([]); });
 });
