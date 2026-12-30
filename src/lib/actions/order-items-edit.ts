@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { audit } from "@/lib/auth/audit";
 import { PermissionError, readOverride, requirePermission, type Session } from "@/lib/auth/session";
+import { cashMistake } from "@/lib/domain/payments";
 import { computeTotals, groupError, type CartLine } from "@/lib/domain/pricing";
 import { pointsEarned } from "@/lib/domain/loyalty";
 import { sadqaFor } from "@/lib/domain/sadqa";
@@ -168,6 +169,8 @@ export async function applyOrderEdit(orderId: string, raw: unknown, payment: unk
     if ((pay?.method === "cash" || back.some((b) => b.method === "cash")) && !shift) throw new UserError("Open a shift on this till to handle cash");
     if (pay && pay.method !== "cash" && !(pay.approvalCode ?? "").trim()) throw new UserError("Enter the terminal approval / transaction ID");
     if (pay?.method === "cash" && (pay.tendered ?? diff) < diff) throw new UserError("Cash received is less than the amount due");
+    const wrongCash = pay?.method === "cash" ? cashMistake(diff, pay.tendered ?? diff) : null;
+    if (wrongCash) throw new UserError(wrongCash);
     const change = pay?.method === "cash" ? (pay.tendered ?? diff) - diff : 0;
 
     const changes: EditChanges = { added: [], removed: [] };

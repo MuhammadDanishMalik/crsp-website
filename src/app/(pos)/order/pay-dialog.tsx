@@ -17,7 +17,7 @@ import { reloadClean } from "@/components/update-banner";
 import { printMode, sendToBridge } from "@/lib/adapters/printers/bridge-client";
 import { computeTotals } from "@/lib/domain/pricing";
 import { formatPKR } from "@/lib/domain/money";
-import { quickCashOptions, splitEqually } from "@/lib/domain/payments";
+import { cashMistake, quickCashOptions, splitEqually } from "@/lib/domain/payments";
 import { maxRedeemablePoints, redeemValue } from "@/lib/domain/loyalty";
 import { lineTotal } from "@/lib/domain/pricing";
 import { useCart } from "@/lib/stores/cart";
@@ -119,9 +119,11 @@ export function PayDialog({ menu, me, offline, online, onClose, onFinished }: { 
   const needsCode = method !== "cash" && !viaGateway;
   const currentValid = !current || !needsCode || code.trim().length >= 3;
   const currentCovers = !!current && current.amount >= remaining;
+  const wrongCash = current?.method === "cash" ? cashMistake(current.amount, current.tendered ?? current.amount) : null;
 
   const addPartial = () => {
     if (!current || !currentValid) return setError(needsCode ? "Enter the approval / reference number" : "");
+    if (wrongCash) return; // the reason is already on the screen
     if (current.amount >= remaining) return;
     setEntries((e) => [...e, current]); setDigits(""); setCode(""); setError(""); setItemTarget(null); setPicked({});
   };
@@ -129,6 +131,7 @@ export function PayDialog({ menu, me, offline, online, onClose, onFinished }: { 
   const complete = (cod = false) => {
     const all = cod ? [] : current ? [...entries, current] : entries;
     if (!cod && current && !currentValid) return setError("Enter the approval / reference number");
+    if (!cod && wrongCash) return; // the reason is already on the screen
     if (cart.orderType === "delivery" && !cart.deliveryAddress.trim()) return setError("Enter the delivery address");
     setError("");
     const payload = {
@@ -326,8 +329,8 @@ export function PayDialog({ menu, me, offline, online, onClose, onFinished }: { 
                 <button className="h-9 flex-1 rounded-xl bg-accent/20 font-bold" onClick={() => setDigits(String(target / 100))}>{t("exact")}</button>
                 {[500, 1000, 5000].map((n) => <button key={n} className="h-9 flex-1 rounded-xl bg-surface-2 font-bold" onClick={() => setDigits(String(n))}>Rs {n}</button>)}
               </div>
-              <p className="mb-1 text-sm text-muted">{t("change")}: <b className="text-foreground">{formatPKR(Math.max(0, (current.tendered ?? 0) - current.amount))}</b>
-                {quickCashOptions(target).length > 0 && <span className="ml-2">Suggested: {quickCashOptions(target).map((q) => formatPKR(q)).join(" · ")}</span>}</p>
+              {wrongCash ? <p role="alert" className="mb-1 rounded-xl bg-danger/15 p-2 text-sm font-bold text-danger">{wrongCash}</p> : <p className="mb-1 text-sm text-muted">{t("change")}: <b className="text-foreground">{formatPKR(Math.max(0, (current.tendered ?? 0) - current.amount))}</b>
+                {quickCashOptions(target).length > 0 && <span className="ml-2">Suggested: {quickCashOptions(target).map((q) => formatPKR(q)).join(" · ")}</span>}</p>}
             </>
           )}
           {method === "card" && (
@@ -365,8 +368,8 @@ export function PayDialog({ menu, me, offline, online, onClose, onFinished }: { 
           )}
           {error && <p className="mt-2 rounded-xl bg-danger/15 p-2 text-danger">{error}</p>}
           <div className="sticky -bottom-4 mt-1.5 flex gap-2 bg-surface py-1.5">
-            {me.can.split && remaining > 0 && <Button variant="secondary" size="lg" disabled={!current || currentCovers || (method === "cash" ? (current.tendered ?? 0) < current.amount : false)} onClick={addPartial}>{split ? `${t("takePayer")} ${entries.length + 1}` : t("addPart")}</Button>}
-            <Button variant="success" size="lg" className="flex-1 text-lg" disabled={pending || (remaining > 0 && !currentCovers)} onClick={() => complete()}>
+            {me.can.split && remaining > 0 && <Button variant="secondary" size="lg" disabled={!current || !!wrongCash || currentCovers || (method === "cash" ? (current.tendered ?? 0) < current.amount : false)} onClick={addPartial}>{split ? `${t("takePayer")} ${entries.length + 1}` : t("addPart")}</Button>}
+            <Button variant="success" size="lg" className="flex-1 text-lg" disabled={pending || !!wrongCash || (remaining > 0 && !currentCovers)} onClick={() => complete()}>
               {pending ? t("saving") : t("complete")} <span className="ml-2 text-xs opacity-70">Enter ↵</span>
             </Button>
           </div>

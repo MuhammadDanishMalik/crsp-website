@@ -12,6 +12,7 @@ import { audit } from "@/lib/auth/audit";
 import { PermissionError, readOverride, requirePermission, type Session } from "@/lib/auth/session";
 import type { Permission } from "@/lib/domain/permissions";
 import { businessDate } from "@/lib/domain/dates";
+import { cashMistake } from "@/lib/domain/payments";
 import { computeTotals, groupError, type CartLine } from "@/lib/domain/pricing";
 import { createOrderSchema } from "@/lib/validation/order";
 import { loadTaxRules, categoryNamesOf, websiteOrderStatus, deliveryConfig } from "@/lib/queries/menu";
@@ -226,6 +227,8 @@ async function createOrderInner(raw: unknown, ctx?: { session: Session; website:
   const cashTendered = input.payments.filter((p) => p.method === "cash").reduce((a, p) => a + (p.tendered ?? p.amount), 0);
   if (!cod && cashPaid > 0 && cashTendered < cashDue) throw new OrderError("Cash tendered is less than the amount due");
   const change = !cod && cashPaid > 0 ? cashTendered - cashDue : 0;
+  const wrongCash = !off && change > 0 ? cashMistake(cashDue, cashTendered, input.payments.filter((p) => p.method === "cash").length) : null; // an offline sale already happened: it is never turned away
+  if (wrongCash) throw new OrderError(wrongCash);
 
   const placedAt = off ? new Date(off.createdAt) : new Date();
   const date = businessDate(placedAt);
