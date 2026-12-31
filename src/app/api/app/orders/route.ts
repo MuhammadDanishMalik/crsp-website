@@ -1,13 +1,13 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
-import { ApiError, accountIdOf, body, handle, rateLimit } from "@/lib/app-api/http";
-import { findById, rows } from "@/lib/app-api/accounts";
+import { ApiError, body, handle, rateLimit } from "@/lib/app-api/http";
+import { currentAccount, rows } from "@/lib/app-api/accounts";
 import { ordersOf } from "@/lib/app-api/profile";
 import { placeWebsiteOrder } from "@/lib/actions/orders";
 
 export const dynamic = "force-dynamic";
 
-export const GET = handle(async (req) => ({ orders: await ordersOf(await accountIdOf(req)) }));
+export const GET = handle(async (req) => ({ orders: await ordersOf((await currentAccount(req)).id) }));
 
 const schema = z.object({
   clientId: z.uuid(), pickup: z.boolean(), pickupIn: z.number().int().min(0).max(240).optional(),
@@ -19,12 +19,10 @@ const schema = z.object({
 /** Same rules, prices and kitchen queue as a website order; name and phone come from the verified account. */
 export const POST = handle(async (req) => {
   rateLimit(req, "order", 15);
-  const id = await accountIdOf(req);
-  const account = await findById(id);
-  if (!account?.verified) throw new ApiError("Please sign in again", 401);
+  const account = await currentAccount(req);
   const v = await body(req, schema);
   const r = await placeWebsiteOrder({ ...v, name: account.name, phone: account.phone });
   if (!r.ok) throw new ApiError(r.error);
-  await rows(sql`insert into mobile.orders (order_id, account_id) values (${r.orderId}::uuid, ${id}::uuid) on conflict do nothing`);
+  await rows(sql`insert into mobile.orders (order_id, account_id) values (${r.orderId}::uuid, ${account.id}::uuid) on conflict do nothing`);
   return { orderNo: r.orderNo, total: r.total };
 });

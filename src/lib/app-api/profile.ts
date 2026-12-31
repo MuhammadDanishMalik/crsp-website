@@ -4,7 +4,7 @@ import { rows, type Account } from "./accounts";
 import { signToken } from "./http";
 
 export const publicUser = (a: Account) => ({ name: a.name, email: a.email, phone: a.phone, birthday: a.birthday });
-export const session = async (a: Account) => ({ token: await signToken(a.id), user: publicUser(a) });
+export const session = async (a: Account) => ({ token: await signToken(a.id, a.token_version), user: publicUser(a) });
 
 export type AppOrder = { id: string; orderNo: string; total: number; type: string; state: string; status: string; createdAt: string; items: string };
 

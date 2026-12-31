@@ -42,6 +42,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var busy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null)
     var pendingEmail by mutableStateOf(""); private set
+    private var pendingPassword = "" // in memory only: sent once more with the code, so only the person who signed up can confirm
     var devCode by mutableStateOf<String?>(null); private set
     var placed by mutableStateOf<String?>(null)
     var service by mutableStateOf(runCatching { Service.valueOf(prefs.getString("service", "Takeaway")!!) }.getOrDefault(Service.Takeaway)); private set
@@ -138,8 +139,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun awaitCode(email: String, reply: JSONObject) {
+    private fun awaitCode(email: String, password: String, reply: JSONObject) {
         pendingEmail = email
+        pendingPassword = password
         devCode = reply.optString("devCode").ifEmpty { null }
         go(Screen.Verify)
     }
@@ -149,6 +151,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("token", token).apply()
         user = parseUser(j.getJSONObject("user"))
         signedIn = true
+        pendingPassword = ""
         devCode = null
         loadMe()
         go(if (cart.isEmpty()) Screen.Main else Screen.Cart)
@@ -156,11 +159,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun register(name: String, email: String, phone: String, birthday: String, password: String) = action {
         val r = Api.call("auth/register", JSONObject().put("name", name).put("email", email).put("phone", phone).put("birthday", birthday).put("password", password))
-        awaitCode(r.getString("email"), r)
+        awaitCode(r.getString("email"), password, r)
     }
 
     fun verify(code: String) = action {
-        signedInWith(Api.call("auth/verify", JSONObject().put("email", pendingEmail).put("code", code)))
+        signedInWith(Api.call("auth/verify", JSONObject().put("email", pendingEmail).put("code", code).put("password", pendingPassword)))
     }
 
     fun resend() = action {
@@ -173,7 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             signedInWith(Api.call("auth/login", JSONObject().put("email", email).put("password", password)))
         } catch (e: ApiException) {
             if (!e.body.optBoolean("needsVerification")) throw e
-            awaitCode(e.body.getString("email"), e.body)
+            awaitCode(e.body.getString("email"), password, e.body)
         }
     }
 

@@ -15,9 +15,13 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: () => {} })); // background work after the answer (alerts): needs a running Next server
 vi.mock("@/lib/queries/menu", async (original) => ({ ...(await original<typeof import("@/lib/queries/menu")>()), popularItemIds: async () => popular.ids }));
 
+import { POST as remove } from "@/app/api/app/account/delete/route";
+import { POST as removeRequest } from "@/app/api/app/account/delete/request/route";
+import { POST as forgot } from "@/app/api/app/auth/forgot/route";
 import { POST as login } from "@/app/api/app/auth/login/route";
 import { POST as register } from "@/app/api/app/auth/register/route";
 import { POST as resend } from "@/app/api/app/auth/resend/route";
+import { POST as reset } from "@/app/api/app/auth/reset/route";
 import { POST as verify } from "@/app/api/app/auth/verify/route";
 import { GET as me } from "@/app/api/app/me/route";
 import { GET as menu } from "@/app/api/app/menu/route";
@@ -102,7 +106,87 @@ describe("orders", () => {
   });
 });
 
+describe("sign up", () => {
+  it("signing up again with someone's email cannot plant a password", async () => {
+    const email = "victim@test.pk";
+    const first = await call(register, person(email));
+    expect((await call(register, person(email, "attacker-pass"))).status).toBe(429);
+    expect((await db<{ n: number }>(sql`select count(*)::int as n from mobile.accounts where email = ${email}`))[0].n).toBe(1);
+    await aMinuteLater(email);
+    const second = await call(register, person(email, "attacker-pass"));
+    expect((await call(verify, { email, code: first.body.devCode, password: PASSWORD })).status).toBe(400); // the older code is dead
+    const r = await call(verify, { email, code: second.body.devCode, password: PASSWORD });
+    expect([r.status, r.body.error]).toEqual([400, "Please sign up again"]);
+    expect((await db<{ verified: boolean }>(sql`select verified from mobile.accounts where email = ${email}`))[0].verified).toBe(false);
+  });
+  it("email limit used up: a clear message, and the person can try again", async () => {
+    const email = "late@test.pk";
+    vi.stubEnv("RESEND_API_KEY", "test"); vi.stubEnv("MAIL_FROM", "CRSP <noreply@test.pk>");
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 429 }));
+    const r = await call(register, person(email));
+    expect([r.status, r.body.error]).toEqual([502, "Could not send the email. Please try again."]);
+    vi.stubGlobal("fetch", async () => new Response("{}", { status: 200 }));
+    await aMinuteLater(email);
+    const again = await call(register, person(email));
+    expect(again).toEqual({ status: 200, body: { email } }); // and no code in the answer when a real email is sent
+  });
+});
+
+describe("forgot password", () => {
+  it("sets the new password and signs out other phones", async () => {
+    const email = "forgets@test.pk", old = await signedUp(email);
+    await aMinuteLater(email);
+    const { body } = await call(forgot, { email });
+    const r = await call(reset, { email, code: body.devCode, password: "new-password-1" });
+    expect(r.status).toBe(200);
+    expect((await call(me, undefined, old)).status).toBe(401);
+    expect((await call(myOrders, undefined, old)).status).toBe(401);
+    expect((await call(me, undefined, r.body.token as unknown as string)).status).toBe(200);
+    expect((await call(login, { email, password: PASSWORD })).status).toBe(401);
+    expect((await call(login, { email, password: "new-password-1" })).status).toBe(200);
+    expect((await call(reset, { email, code: body.devCode, password: "again-again" })).status).toBe(400); // a code works once
+  });
+  it("answers the same for an unknown email", async () => {
+    await signedUp("known@test.pk"); await aMinuteLater("known@test.pk");
+    vi.stubEnv("RESEND_API_KEY", "test"); vi.stubEnv("MAIL_FROM", "CRSP <noreply@test.pk>");
+    const sent: string[] = [];
+    vi.stubGlobal("fetch", async (_: string, init: RequestInit) => { sent.push(JSON.parse(String(init.body)).to[0]); return new Response("{}"); });
+    expect(await call(forgot, { email: "known@test.pk" })).toEqual({ status: 200, body: {} });
+    expect(await call(forgot, { email: "known@test.pk" })).toEqual({ status: 200, body: {} }); // again within the minute
+    expect(await call(forgot, { email: "unknown@test.pk" })).toEqual({ status: 200, body: {} });
+    expect(sent).toEqual(["known@test.pk"]);
+  });
+});
+
+describe("delete account", () => {
+  it("removes the account but not the order", async () => {
+    const email = "leaves@test.pk", token = await signedUp(email), item = await simpleItem(), clientId = randomUUID();
+    expect((await call(order, { clientId, pickup: true, lines: [{ itemId: item.id, quantity: 1, modifierIds: [] }] }, token)).status).toBe(200);
+    const before = await db(sql`select * from orders where id = ${clientId}::uuid`);
+    await aMinuteLater(email);
+    const { body } = await call(removeRequest, { email });
+    expect((await call(remove, { email, code: body.devCode })).status).toBe(200);
+    expect((await call(me, undefined, token)).status).toBe(401);
+    expect(await db(sql`select 1 from mobile.accounts where email = ${email}`)).toHaveLength(0);
+    expect(await db(sql`select 1 from mobile.orders where order_id = ${clientId}::uuid`)).toHaveLength(0);
+    expect(await db(sql`select 1 from notification_log where recipient = ${email}`)).toHaveLength(0);
+    expect(await db(sql`select * from orders where id = ${clientId}::uuid`)).toEqual(before);
+  });
+  it("a code works only for what it was sent for, and five wrong tries burn it", async () => {
+    const email = "careful@test.pk", token = await signedUp(email);
+    await aMinuteLater(email);
+    const resetCode = (await call(forgot, { email })).body.devCode;
+    expect((await call(remove, { email, code: resetCode })).status).toBe(400);
+    await aMinuteLater(email);
+    const code = String((await call(removeRequest, { email })).body.devCode), wrong = code === "000000" ? "111111" : "000000";
+    expect((await call(reset, { email, code, password: "new-password-1" })).status).toBe(400);
+    for (let i = 0; i < 5; i++) expect((await call(remove, { email, code: wrong })).body.error).toBe("Wrong code");
+    expect((await call(remove, { email, code })).status).toBe(400);
+    expect((await call(me, undefined, token)).status).toBe(200);
+  });
+});
+
 it("does not exist inside the shop's Windows app", async () => {
   vi.stubEnv("CRSP_DESKTOP", "1");
-  for (const [h, b] of [[menu], [me], [myOrders], [order, {}], [login, {}], [register, {}], [verify, {}], [resend, {}]] as [Handler, unknown?][]) expect((await call(h, b)).status).toBe(404);
+  for (const [h, b] of [[menu], [me], [myOrders], [order, {}], [login, {}], [register, {}], [verify, {}], [resend, {}], [forgot, {}], [reset, {}], [removeRequest, {}], [remove, {}]] as [Handler, unknown?][]) expect((await call(h, b)).status).toBe(404);
 });

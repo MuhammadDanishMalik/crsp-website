@@ -43,14 +43,15 @@ const secret = () => {
   return new TextEncoder().encode(s ?? "dev-only-secret-change-me-please-32chars");
 };
 /** audience "app" keeps these tokens apart from the staff session cookies, which are signed with the same secret. */
-export const signToken = (accountId: string) =>
-  new SignJWT({}).setProtectedHeader({ alg: "HS256" }).setSubject(accountId).setAudience("app").setIssuedAt().setExpirationTime("90d").sign(secret());
+export const signToken = (accountId: string, version: number) =>
+  new SignJWT({ v: version }).setProtectedHeader({ alg: "HS256" }).setSubject(accountId).setAudience("app").setIssuedAt().setExpirationTime("90d").sign(secret());
 
-export async function accountIdOf(req: Request): Promise<string> {
+/** Only what the token says. Routes use currentAccount() (accounts.ts), which also checks that the account still accepts it. */
+export async function readToken(req: Request): Promise<{ accountId: string; version: number }> {
   const token = req.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
   try {
     const { payload } = await jwtVerify(token, secret(), { audience: "app" });
-    if (payload.sub) return payload.sub;
+    if (payload.sub) return { accountId: payload.sub, version: Number(payload.v ?? 0) };
   } catch { /* expired or invalid */ }
   throw new ApiError("Please sign in again", 401);
 }
