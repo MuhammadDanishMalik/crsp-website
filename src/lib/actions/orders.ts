@@ -366,6 +366,8 @@ const websiteOrderSchema = z.object({
   address: z.string().trim().max(300).default(""),
   pickup: z.boolean().optional(), // takeaway ordered ahead: collected and paid at the counter
   pickupIn: z.number().int().min(0).max(240).optional(), // minutes from now
+  serviceType: z.enum(["dine_in", "takeaway"]).optional(), // app: eating at the shop is a real dine-in order (the till and kitchen show DINE-IN); default takeaway
+  tableNo: z.string().trim().max(10).optional(), // dine-in only
   lat: z.number().min(-90).max(90).optional(),
   lng: z.number().min(-180).max(180).optional(),
   note: z.string().trim().max(200).optional(),
@@ -401,10 +403,12 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
       // Takeaway ordered ahead: no address or location; the customer pays at the counter when collecting.
       const mins = v.pickupIn ?? 20;
       const at = new Intl.DateTimeFormat("en-PK", { timeZone: "Asia/Karachi", hour: "numeric", minute: "2-digit" }).format(new Date(Date.now() + mins * 60_000));
+      const dine = v.serviceType === "dine_in";
+      const label = dine ? `DINE-IN${v.tableNo ? ` · Table ${v.tableNo}` : ""} · comes at about ${at} (in ${mins} min)` : `PICKUP at about ${at} (in ${mins} min)`;
       return await createOrderInner({
-        clientId: v.clientId, type: "takeaway", customerPhone: phone, customerName: v.name,
+        clientId: v.clientId, type: dine ? "dine_in" : "takeaway", tableNo: dine && v.tableNo ? v.tableNo : undefined, customerPhone: phone, customerName: v.name,
         lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
-      }, { session, website: { whatsapp, note: [`PICKUP at about ${at} (in ${mins} min) · pays at the counter`, v.note].filter(Boolean).join(" · ") } });
+      }, { session, website: { whatsapp, note: [`${label} · pays at the counter`, v.note].filter(Boolean).join(" · ") } });
     }
     if (v.address.length < 8) return { ok: false, error: "Enter your full delivery address" };
     // Delivery area: needs the customer's shared location; the distance decides the extra charge (computed here, never trusted from the page).
