@@ -98,6 +98,7 @@ npx @modelcontextprotocol/inspector --cli http://localhost:3000/api/mcp --transp
 | "Wrong e-mail or password" with the right ones | Use the admin e-mail, not a PIN. After 5 wrong tries wait 15 minutes. |
 | "This account may not see the business totals" | The role lacks `dashboard.view` or `money.view`. |
 | It asks to connect again by itself | Password changed, person switched off, 30 days without use, or an old backup of the database was put back. |
+| Everything is empty or 0, without an error | Row level security hides the rows from the read-only user. Run `mcp-setup.sh` again. |
 | "Something went wrong while reading the data" | `journalctl -u crsp \| grep "\[mcp\]"`. *permission denied* means a new column: run `mcp-setup.sh` again. |
 
 ## How it is built

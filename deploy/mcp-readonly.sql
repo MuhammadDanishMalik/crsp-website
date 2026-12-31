@@ -38,3 +38,14 @@ grant select (shift_id, branch_id, type, amount) on public.cash_movements to crs
 grant select (id, order_id, branch_id, rider_id, status, assigned_at, picked_at, delivered_at, cash_to_collect, cash_collected, failure_reason) on public.deliveries to crsp_mcp_ro;
 grant select (id, name) on public.delivery_zones to crsp_mcp_ro;
 grant select (id, business_id, branch_id, action, entity, actor_id, approver_id, created_at) on public.audit_logs to crsp_mcp_ro;
+
+-- Row level security: where it is on (a database that came from Supabase), a user without a policy gets NO rows and no error.
+-- This lets crsp_mcp_ro read the rows of the tables above; which columns stays as granted, and nothing changes for anybody else.
+do $$ declare t record; begin
+  for t in select distinct c.oid::regclass as name from pg_class c join pg_namespace n on n.oid = c.relnamespace join pg_attribute a on a.attrelid = c.oid
+    where n.nspname = 'public' and c.relrowsecurity and a.attnum > 0 and not a.attisdropped and has_column_privilege('crsp_mcp_ro', c.oid, a.attnum, 'select')
+  loop
+    execute format('drop policy if exists crsp_mcp_read on %s', t.name);
+    execute format('create policy crsp_mcp_read on %s for select to crsp_mcp_ro using (true)', t.name);
+  end loop;
+end $$;

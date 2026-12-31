@@ -209,10 +209,14 @@ describe("safety", () => {
   it("the read-only database user is enough for every tool, and for nothing more", async () => {
     const db = await getDb(), file = readFileSync("deploy/mcp-readonly.sql", "utf8");
     const { $client } = db as unknown as { $client: { exec: (q: string) => Promise<unknown> } };
+    // the live database came from Supabase with row level security on every table: a user without a policy silently sees nothing
+    await $client.exec("do $$ declare t text; begin for t in select tablename from pg_tables where schemaname = 'public' loop execute format('alter table public.%I enable row level security', t); end loop; end $$");
     await $client.exec(file); await $client.exec(file); // safe to run again
+    const answers = async () => { const out: Record<string, unknown[]> = {}; for (const t of TOOLS) { out[t.name] = []; for (const input of inputs(a)[t.name]) out[t.name].push(await withData(owner, (d) => t.run(d, t.input.parse(input) as never))); } return out; };
+    const full = await answers();
     await db.execute(sql`set role crsp_mcp_ro`);
     try {
-      for (const t of TOOLS) for (const input of inputs(a)[t.name]) await expect(withData(owner, (d) => t.run(d, t.input.parse(input) as never)), t.name).resolves.toBeTruthy();
+      expect(await answers()).toEqual(full); // the same answers, not only no error
       for (const q of ["select password_hash from staff", "select pin_hash from staff", "select cnic from staff", "select * from customers", "select notes from customers", "select card_last4 from payments", "select delivery_address from orders", "select before from audit_logs", "select * from mcp.oauth", "select settings from business",
         "delete from orders", "update menu_items set base_price = 0", "insert into units (code) values ('x')", "create table x (a int)"]) await expect(db.execute(sql.raw(q)), q).rejects.toThrow();
     } finally { await db.execute(sql`reset role`); }

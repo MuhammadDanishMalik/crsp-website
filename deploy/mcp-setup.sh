@@ -22,6 +22,10 @@ PW=$(openssl rand -hex 24)
 sudo -u postgres psql -p "$DBPORT" -d "$DBNAME" -v ON_ERROR_STOP=1 -q -1 -f - < "$APP/deploy/mcp-readonly.sql"
 printf "alter role crsp_mcp_ro login password '%s';\n" "$PW" | sudo -u postgres psql -p "$DBPORT" -d "$DBNAME" -v ON_ERROR_STOP=1 -q
 
+# the new user must see as many rows as there are
+SEEN=$(printf 'select count(*) from public.menu_items;\nset role crsp_mcp_ro;\nselect count(*) from public.menu_items;\n' | sudo -u postgres psql -p "$DBPORT" -d "$DBNAME" -v ON_ERROR_STOP=1 -q -A -t | sort -u | wc -l)
+[ "$SEEN" = 1 ] || { echo "The read-only user does not see all rows. Nothing was switched on."; exit 1; }
+
 cp -p "$ENVFILE" "$ENVFILE.before-mcp"
 put() { local t; t=$(mktemp); grep -v "^$1=" "$ENVFILE" > "$t" || true; printf '%s="%s"\n' "$1" "$2" >> "$t"; cat "$t" > "$ENVFILE"; rm -f "$t"; }
 put MCP_PUBLIC_URL "$ORIGIN"
