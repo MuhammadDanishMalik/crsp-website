@@ -76,6 +76,6 @@ async function connectStep(req: IncomingMessage, res: ServerResponse) {
   grant.addOIDCScope("openid");
   grant.addResourceScope(resourceUrl(), mcpConfig.scope);
   const grantId = await grant.save();
-  await saveConnection({ grantId, userId: found.user.id, tenantId: found.user.tenantId, clientId, clientName, mark: found.mark });
+  await saveConnection({ grantId, userId: found.user.id, tenantId: found.user.tenantId, clientId, clientName, mark: found.mark, mayChange: data.get("changes") === "yes" });
   await p.interactionFinished(req, res, { login: { accountId: found.user.id, remember: false }, consent: { grantId } }, { mergeWithLastSubmission: false });
 }

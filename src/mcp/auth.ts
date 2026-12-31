@@ -26,7 +26,7 @@ export async function verifyToken(_req: Request, token?: string): Promise<AuthIn
   const ok = await stillValid(claims.sub, claims.cid);
   if (!ok || ok.link.client_id !== claims.client_id) return undefined;
   await touchConnection(claims.cid);
-  return { token, clientId: ok.link.client_id, scopes: String(claims.scope ?? "").split(" ").filter(Boolean), expiresAt: claims.exp, extra: { user: ok.user } };
+  return { token, clientId: ok.link.client_id, scopes: String(claims.scope ?? "").split(" ").filter(Boolean), expiresAt: claims.exp, extra: { user: ok.user, connection: claims.cid, mayChange: ok.link.may_change === true } };
 }
 
 /** MCP_DEV_TOKEN: skips the sign-in on a developer's computer. 32+ characters. */
@@ -37,4 +37,6 @@ async function developer(token: string): Promise<AuthInfo | undefined> {
   return found && mayConnect(found.user) ? { token, clientId: "development", scopes: [mcpConfig.scope], expiresAt: Math.floor(Date.now() / 1000) + 600, extra: { user: found.user } } : undefined;
 }
 
+/** The connection behind the token, and whether the person allowed changes for it. The development token only reads. */
+export const connectionOf = (auth?: AuthInfo) => ({ connection: String(auth?.extra?.connection ?? ""), mayChange: auth?.extra?.mayChange === true && !!auth.extra.connection });
 export const userOf = (auth?: AuthInfo) => auth?.extra?.user as McpUser | undefined;

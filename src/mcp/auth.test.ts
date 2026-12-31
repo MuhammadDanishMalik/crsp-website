@@ -21,7 +21,7 @@ import { SEED_IDS } from "@/lib/db/seed";
 import { loadUser } from "./accounts";
 import { mcpConfig } from "./config";
 import { oauthRoute } from "./oauth/adapter";
-import { endConnection, hash, listConnections, saveConnection, SqlAdapter } from "./oauth/store";
+import { endConnection, hash, listConnections, saveConnection, setMayChange, SqlAdapter } from "./oauth/store";
 import { mcpHttp, resetLimits } from "./server";
 
 const B = "https://shop.test", OWNER = SEED_IDS.staff.owner, CLIENT = "https://claude.ai/oauth/mcp-oauth-client-metadata", BACK = "https://claude.ai/api/mcp/auth_callback";
@@ -56,6 +56,14 @@ describe("tokens", () => {
     const r = await mcp(); expect(r.status).toBe(401);
     expect(r.headers.get("www-authenticate")).toContain(`resource_metadata="${B}/.well-known/oauth-protected-resource/api/mcp"`);
     expect(r.headers.get("location")).toBeNull();
+  });
+  it("changes only where the person allowed them, and off again at once", async () => {
+    const cid = await connection(), tk = await jwt(cid), names = async () => { const x = await (await mcp(tk)).text(); return [x.includes('"get_business_overview"'), x.includes('"prepare_menu_price"'), x.includes('"apply_change"')]; };
+    expect(await names()).toEqual([true, false, false]);
+    await setMayChange(cid, SEED_IDS.staff.cashier, true); expect(await names()).toEqual([true, false, false]); // somebody else's connection
+    await setMayChange(cid, OWNER, true); expect(await names()).toEqual([true, true, true]);
+    await setMayChange(cid, OWNER, false); expect(await names()).toEqual([true, false, false]);
+    expect(await (await mcp(tk, { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "apply_change", arguments: { change_id: crypto.randomUUID(), confirm: "abc" } } })).text()).toMatch(/apply_change[^}]*not found/i);
   });
   it("a good token works", async () => { const r = await mcp(await jwt(await connection())); expect(r.status).toBe(200); expect(await r.text()).toContain("get_business_overview"); });
   it("refuses every wrong token", async () => {
@@ -134,6 +142,13 @@ describe("signing in as Claude does", () => {
     for (const secret of [one.refresh_token, two.refresh_token, two.access_token, grab.code]) expect(saved).not.toContain(secret);
     expect((await go("/api/oauth/token/revocation", { client_id: CLIENT, token: two.refresh_token })).status).toBe(200); expect((await mcp(two.access_token)).status).toBe(401);
     const again = await token(go, { grant_type: "refresh_token", refresh_token: two.refresh_token }); expect(again.status).toBe(400); expect(await again.json()).toMatchObject({ error: "invalid_grant" });
+  });
+  it("keeps the tick for changes with the connection", async () => {
+    for (const [tick, want] of [["yes", true], [undefined, false]] as const) {
+      const go = web(), page = (await go(ask())).headers.get("location")!; expect(await (await go(page)).text()).toContain('name="changes"');
+      await go(page, { answer: "yes", email: "owner@crsp.test", password: "test-only-password", ...(tick ? { changes: tick } : {}) });
+      expect((await listConnections(OWNER))[0].may_change).toBe(want);
+    }
   });
   it("needs the right PKCE answer, and takes a code once", async () => {
     const go = web(), code = (await connect(go)).searchParams.get("code")!, grab = { grant_type: "authorization_code", code, redirect_uri: BACK, resource: `${B}/api/mcp` };

@@ -1,18 +1,39 @@
 # MCP server: ask Claude about the business
 
 `https://www.crspofficial.com/api/mcp` lets the owner connect Claude to this app and ask questions about sales, orders, stock and so on.
-Version 1 is **read-only**. No language model runs in it, and it has nothing to do with the assistant inside the admin panel.
+It reads, and it can make changes where the person allowed that. No language model runs in it, and it has nothing to do with the assistant inside the admin panel.
 
 ## Connect Claude
 
 1. In Claude open **Settings → Connectors → Add custom connector**.
 2. Paste `https://www.crspofficial.com/api/mcp` and press **Add**, then **Connect**. Leave client ID and secret empty.
-3. The CRSP page opens. Sign in with your **admin e-mail and password** (not a till PIN) and press **Sign in and allow**.
+3. The CRSP page opens. Sign in with your **admin e-mail and password** (not a till PIN) and press **Sign in and allow**. Leave the tick for changes on if Claude should also change things.
 4. In a chat, switch the connector on and ask: *What were my sales this month?*
 
 Claude Code: `claude mcp add --transport http crsp https://www.crspofficial.com/api/mcp`, then `/mcp` to sign in.
 
 Only accounts with both permissions `dashboard.view` and `money.view` can connect. Claude sees what that person may see in the app, in their branches, and nothing else.
+
+## Changes
+
+Always in two steps, so nothing is saved by surprise:
+1. A `prepare_…` tool checks the change and saves nothing. Claude shows what will change, with warnings.
+2. `apply_change` saves it. It is the only tool marked as changing data, so Claude asks for **Allow** and shows the text of the change next to it. The server compares that text with what was prepared. Do not choose *Always allow* for it: that takes this last check away.
+
+| Part | What can be changed |
+|---|---|
+| Menu | price, new item or category, rename or move, show or hide, sold out |
+| Stock | count, opening stock, wastage, new ingredient, recipe, cost price |
+| Money records | expense (add, delete, new category), supplier's bill, payment to a supplier, bank deposit, sadqa |
+| People | customer (new, note, points), attendance, weekly schedule, advance / deduction / bonus, supplier |
+| Orders | cancel an order, remove test records (`list_test_records` finds them) |
+| Settings | online orders and hours, popular items, payment methods, receipt text, social links, loyalty rules |
+
+**Never from Claude:** passwords, PINs, staff accounts, roles, refunds, tax rules, branches, database access. That stays in the admin panel. The "payments" above are records; no money moves.
+
+- A change needs the same permission as its page in the app, runs the app's own action and stands in the activity log under the person's name. A prepared change is valid for 30 minutes and once.
+- On or off for a connection at any time: `/mcp/connections`, **Allow changes** / **Switch changes off**. Connections made before version 2 only read until this is switched on. Open a new chat afterwards; if Claude still does not know the new tools, disconnect and connect again.
+- **The shop PC is the master copy.** Changes are made on the website. They do not travel to the till, and the next sync can overwrite them. Where a sync key is set, each prepared change says so: make menu, price and stock changes on the shop PC as well.
 
 ## Disconnect
 
@@ -91,6 +112,8 @@ npx @modelcontextprotocol/inspector --cli http://localhost:3000/api/mcp --transp
 | 404 at `/api/mcp` | It is off. `journalctl -u crsp \| grep "\[mcp\] off"` names the missing setting. |
 | 401 with a `www-authenticate` line | Normal without a sign-in. In Claude: disconnect the connector and connect again. |
 | 401 again and again after signing in | `MCP_PUBLIC_URL` is not exactly the address typed in Claude. Compare it with `resource` in `/.well-known/oauth-protected-resource/api/mcp`. |
+| Claude says it can only read | Changes are off for this connection: switch them on at `/mcp/connections`, then open a new chat. |
+| "It is not certain whether this was saved" | The site did not answer itself on `127.0.0.1` (`journalctl -u crsp \| grep "\[mcp\] decide"`). Look at the data before trying again. |
 | 403 `insufficient_scope` | An old token. Connect again. |
 | Claude cannot reach the server, or no sign-in page | Use the **www** address exactly: the plain domain is a different address for the sign-in. A firewall must let `160.79.104.0/21` and `153.61.208.0/20` in. `/.well-known/` and `/api/` must reach the app. |
 | "Could not connect: … client" on the CRSP page | The server fetches Claude's own description from `claude.ai`: outgoing https must work. |
@@ -108,13 +131,15 @@ src/mcp/config.ts        client  names, limits, permission to connect, which too
 src/mcp/accounts.ts      client  how this app's accounts sign in and what they may see
 src/mcp/data-access.ts   client  every column a tool can read, cut to the person's business and branches
 src/mcp/tools/           client  the tools
+src/mcp/changes/         client  the two-step changes; decide.ts presses the app's own Approve
 src/mcp/server.ts, auth.ts, tool.ts, types.ts, oauth/     the same in every project
 src/app/api/mcp, src/app/api/oauth, src/app/.well-known, src/app/mcp/connections     thin routes
 deploy/mcp-readonly.sql  client  the database user's rights, column by column
 ```
 - Sign-in is OAuth 2.1 with [oidc-provider](https://github.com/panva/node-oidc-provider): code + PKCE S256, access tokens of 10 minutes, refresh tokens that change on every use. Claude identifies itself with its client metadata document; only `claude.ai` documents and Claude's own return addresses are accepted.
 - Every request checks signature, issuer, audience, expiry and scope, and reads the person's permissions again. No tool takes a tenant or a user as input.
-- Each call runs in one read-only transaction with a limit of 8 seconds; 60 calls a minute per person.
+- Reading runs in one read-only transaction with a limit of 8 seconds; 60 calls a minute per person, 20 of them changes.
+- Changes use the proposals of `src/lib/ai/proposals.ts`. The extra kinds are in `src/lib/ai/office-changes.ts`; the assistant in the admin panel has no tool for those. `apply_change` calls `/api/assistant/decide` on `127.0.0.1` with a session of 30 seconds for the same person.
 - `clientIdMetadataDocument` is still marked experimental in oidc-provider: the versions are pinned. Run `npx vitest run src/mcp` after any update of `oidc-provider`, `mcp-handler` or `@modelcontextprotocol/server`.
 - Rate limits are kept in memory, which is right for one server process. With several, move them to the database.
 

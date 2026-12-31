@@ -21,6 +21,7 @@ import { publish } from "@/lib/realtime/bus";
 import { startOf } from "./facts";
 import { LOOK, PHOTO, PHOTO_NAME, PICKS, siteLook } from "@/lib/queries/site-look";
 import { appImageOf } from "@/lib/domain/menu-images";
+import { applyOffice, OFFICE_NEEDS, officeChanges } from "./office-changes";
 import { touched, type Touched } from "./touched";
 
 /**
@@ -56,11 +57,13 @@ const change = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("remember"), fact: z.string().min(3).max(300) }),
   z.object({ kind: z.literal("forget"), memoryId: id }),
   z.object({ kind: z.literal("shop_notes"), name: z.string().max(120), text: z.string().max(30_000) }), // empty text = taken away
+  ...officeChanges,
 ]);
 export type Change = z.infer<typeof change>;
 export type Card = { id: string; title: string; lines: string[]; warnings: string[]; /** the new photo, to look at before Approve */ image?: string };
 
 export const NEEDS: Record<Change["kind"], Permission> = {
+  ...OFFICE_NEEDS,
   opening_stock: "inventory.adjust", stock_count: "inventory.adjust", wastage: "inventory.wastage", purchase: "purchasing.manage",
   menu_show: "menu.manage", menu_sold_out: "menu.availability", sadqa_percent: "sadqa.manage", menu_price: "menu.price", menu_item: "menu.manage", expense: "expense.create",
   menu_edit: "menu.manage", menu_category: "menu.manage", recipe: "inventory.recipes", cost_price: "inventory.adjust", ingredient: "inventory.adjust", supplier_payment: "purchasing.pay_supplier", sadqa_given: "sadqa.manage", website_orders: "settings.business", order_cancel: "order.void", remove_dummy: "money.view", website_photo: "menu.manage", website_popular: "menu.manage", remember: "dashboard.view", forget: "dashboard.view", shop_notes: "settings.business",
@@ -219,6 +222,7 @@ async function apply(session: Session, c: Change): Promise<R> {
     case "remember": await audit(session, { action: "ai.memory", entity: "ai_memory", entityId: session.branchId, after: { fact: c.fact } }); return done("Remembered.");
     case "shop_notes": await audit(session, { action: "ai.notes", entity: "ai_notes", entityId: session.branchId, after: { name: c.name, text: c.text } }); return done(c.text ? "Learned. It is used from the next question on." : "The notes are taken away.");
     case "forget": await audit(session, { action: "ai.forget", entity: "ai_memory", entityId: session.branchId, after: { memoryId: c.memoryId } }); return done("Forgotten.");
+    default: return applyOffice(c);
   }
 }
 

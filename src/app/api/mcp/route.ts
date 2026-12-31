@@ -1,6 +1,6 @@
 import { notFound, offReason } from "@/mcp/config";
 
-/** The MCP server Claude connects to (src/mcp, docs/MCP.md). Read-only. Loaded only when it is switched on: the shop app never pays for it. */
+/** The MCP server Claude connects to (src/mcp, docs/MCP.md). Loaded only when it is switched on: the shop app never pays for it. */
 export const dynamic = "force-dynamic";
 const handle = async (req: Request) => {
   const why = offReason();

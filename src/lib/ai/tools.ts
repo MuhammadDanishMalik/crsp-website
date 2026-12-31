@@ -76,7 +76,7 @@ async function menu() {
 const categories = async () => (await getDb()).select({ id: s.categories.id, name: s.categories.name }).from(s.categories).where(eq(s.categories.isActive, true));
 const cell = (c: Col, v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? "" : c.type === "money" ? money(Number(v)) : c.type === "pct" ? `${v}%` : v);
 /** The website is a copy: what the till on the shop PC sells from is its own database. */
-const websiteWarning = () => (runtimeEnv("SYNC_KEY") && !runtimeEnv("CRSP_DESKTOP") ? ["This changes the website only. The till on the shop PC keeps its own copy, and its next sync can overwrite this: make the same change there too."] : []);
+export const websiteWarning = () => (runtimeEnv("SYNC_KEY") && !runtimeEnv("CRSP_DESKTOP") ? ["This changes the website only. The till on the shop PC keeps its own copy, and its next sync can overwrite this: make the same change there too."] : []);
 const waiting = (card: Card) => ({ card, tell: "A card with Approve / Reject is on the person's screen. NOTHING is changed yet. Say what will change and ask them to approve." });
 
 const tool = <S extends z.ZodObject>(name: string, needs: Permission[], description: string, schema: S, run: (a: z.infer<S>, session: Session, photos: string[], file: Attached) => Promise<unknown>): Tool => ({ name, needs, description, schema, run: run as unknown as Run });
@@ -421,6 +421,9 @@ const TOOLS: Tool[] = [
     return { change: { kind: "forget", memoryId: m.id }, title: "Forget this", lines: [m.fact], local: true };
   }),
 ];
+
+/** For the MCP server (src/mcp/changes): one of the propose_ tools above, by the kind of change. */
+export const changeTool = (kind: Change["kind"]) => TOOLS.find((t) => t.name === `propose_${kind}`);
 
 const allowed = (session: Session) => TOOLS.filter((t) => t.needs.every((p) => session.can(p)));
 export const toolSpecs = (session: Session): ToolSpec[] => allowed(session).map((t) => {

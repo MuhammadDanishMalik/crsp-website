@@ -28,6 +28,8 @@ function ready() {
       sql`create index if not exists oauth_expires on mcp.oauth (expires_at)`,
       sql`create table if not exists mcp.connections (id text primary key, user_id uuid not null, tenant_id uuid not null, client_id text not null, client_name text not null,
         password_mark text not null, created_at timestamptz not null default now(), last_used_at timestamptz, expires_at timestamptz not null)`,
+      sql`alter table mcp.connections add column if not exists may_change boolean not null default false`, // the person ticked "let Claude make changes"
+      sql`create table if not exists mcp.changes (id uuid primary key, connection_id text not null, user_id uuid not null, branch_id uuid not null, confirm text not null, at timestamptz not null default now())`,
       sql`create table if not exists mcp.tool_calls (id bigint generated always as identity primary key, at timestamptz not null default now(), user_id uuid, tenant_id uuid,
         client_id text, tool text not null, ms integer not null, ok boolean not null, error_code text)`,
       sql`create index if not exists tool_calls_at on mcp.tool_calls (at)`,
@@ -71,22 +73,22 @@ export class SqlAdapter implements Adapter {
 }
 
 /* ───── connections ───── */
-export type Connection = { id: string; user_id: string; client_id: string; client_name: string; password_mark: string; created_at: string; last_used_at: string | null; expires_at: string };
+export type Connection = { id: string; user_id: string; client_id: string; client_name: string; password_mark: string; created_at: string; last_used_at: string | null; expires_at: string; may_change: boolean };
 
-export async function saveConnection(c: { grantId: string; userId: string; tenantId: string; clientId: string; clientName: string; mark: string }) {
-  await rows(sql`insert into mcp.connections (id, user_id, tenant_id, client_id, client_name, password_mark, expires_at)
-    values (${hash(c.grantId)}, ${c.userId}::uuid, ${c.tenantId}::uuid, ${c.clientId}, ${c.clientName.slice(0, 80)}, ${c.mark}, now() + make_interval(secs => ${mcpConfig.limits.connectionSeconds}))`);
+export async function saveConnection(c: { grantId: string; userId: string; tenantId: string; clientId: string; clientName: string; mark: string; mayChange?: boolean }) {
+  await rows(sql`insert into mcp.connections (id, user_id, tenant_id, client_id, client_name, password_mark, may_change, expires_at)
+    values (${hash(c.grantId)}, ${c.userId}::uuid, ${c.tenantId}::uuid, ${c.clientId}, ${c.clientName.slice(0, 80)}, ${c.mark}, ${c.mayChange ?? false}, now() + make_interval(secs => ${mcpConfig.limits.connectionSeconds}))`);
 }
 /** The live connection behind a token, or undefined when it was revoked or has ended. */
 export async function findConnection(id: string): Promise<Connection | undefined> {
-  return (await rows<Connection>(sql`select c.id, c.user_id::text, c.client_id, c.client_name, c.password_mark, c.created_at::text, c.last_used_at::text, c.expires_at::text from mcp.connections c
+  return (await rows<Connection>(sql`select c.id, c.user_id::text, c.client_id, c.client_name, c.password_mark, c.created_at::text, c.last_used_at::text, c.expires_at::text, c.may_change from mcp.connections c
     where c.id = ${id} and c.expires_at > now() and exists (select 1 from mcp.oauth o where o.model = 'Grant' and o.id = c.id)`))[0];
 }
 export async function touchConnection(id: string) {
   await rows(sql`update mcp.connections set last_used_at = now() where id = ${id} and (last_used_at is null or last_used_at < now() - interval '1 minute')`);
 }
 export async function listConnections(userId: string) {
-  return rows<Connection>(sql`select id, user_id::text, client_id, client_name, password_mark, created_at::text, last_used_at::text, expires_at::text from mcp.connections
+  return rows<Connection>(sql`select id, user_id::text, client_id, client_name, password_mark, created_at::text, last_used_at::text, expires_at::text, may_change from mcp.connections
     where user_id = ${userId}::uuid and expires_at > now() order by created_at desc`);
 }
 export async function endConnection(id: string, ofUser?: string): Promise<boolean> {
@@ -95,6 +97,19 @@ export async function endConnection(id: string, ofUser?: string): Promise<boolea
   if (ofUser && !gone.length) return false;
   await rows(sql`delete from mcp.oauth where grant_id = ${id} or (model = 'Grant' and id = ${id})`);
   return gone.length > 0;
+}
+
+/** Changes on or off for a connection of this person. */
+export async function setMayChange(id: string, ofUser: string, on: boolean) {
+  await rows(sql`update mcp.connections set may_change = ${on} where id = ${id} and user_id = ${ofUser}::uuid`);
+}
+
+/* ───── prepared changes: which connection prepared it, and the text the person has to see ───── */
+export async function saveChange(c: { id: string; connection: string; userId: string; branchId: string; confirm: string }) {
+  await rows(sql`insert into mcp.changes (id, connection_id, user_id, branch_id, confirm) values (${c.id}::uuid, ${c.connection}, ${c.userId}::uuid, ${c.branchId}::uuid, ${c.confirm})`);
+}
+export async function findChange(id: string, connection: string, userId: string) {
+  return (await rows<{ branch_id: string; confirm: string }>(sql`select branch_id::text, confirm from mcp.changes where id = ${id}::uuid and connection_id = ${connection} and user_id = ${userId}::uuid`))[0];
 }
 
 /* ───── log ───── */
@@ -107,5 +122,6 @@ export async function logCall(c: { userId: string; tenantId: string; clientId: s
 async function tidy() {
   await rows(sql`delete from mcp.oauth where expires_at < now()`);
   await rows(sql`delete from mcp.connections where expires_at < now()`);
+  await rows(sql`delete from mcp.changes where at < now() - interval '1 day'`);
   await rows(sql`delete from mcp.tool_calls where at < now() - make_interval(days => ${mcpConfig.limits.logDays})`);
 }
