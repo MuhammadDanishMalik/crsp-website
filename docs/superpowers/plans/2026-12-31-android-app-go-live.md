@@ -51,14 +51,14 @@
 - Produces: the test file's setup (throw-away PGlite as in `src/mcp/auth.test.ts:12-52`: blank `DATABASE_URL`/`POSTGRES_URL`, `PGLITE_DIR` in a temp folder, `vi.mock("server-only")`) and `post(route, body, token?, headers?)`, used by Tasks 2 and 3.
 - Produces: `resetLimits(): void` exported from `http.ts`, called in `afterEach`.
 
-- [ ] **Step 1: Ask the owner** to commit the existing app work (`android/`, `src/app/api/app/`, `src/lib/app-api/`, and the edits to `AGENTS.md`, `eslint.config.mjs`, `next.config.ts`, `tsconfig.json`, `src/lib/actions/orders.ts`) on a new branch `feat/android-app` from `main`. Leave `.claude/` out unless they say otherwise. Check with `git status` that no `local.properties`, `build/`, APK or keystore is staged; add `build-out/` to `android/.gitignore`.
-- [ ] **Step 2: Write failing tests**
+- [x] **Step 1: Ask the owner** to commit the existing app work (`android/`, `src/app/api/app/`, `src/lib/app-api/`, and the edits to `AGENTS.md`, `eslint.config.mjs`, `next.config.ts`, `tsconfig.json`, `src/lib/actions/orders.ts`) on a new branch `feat/android-app` from `main`. Leave `.claude/` out unless they say otherwise. Check with `git status` that no `local.properties`, `build/`, APK or keystore is staged; add `build-out/` to `android/.gitignore`.
+- [x] **Step 2: Write failing tests**
   - `"menu says which items are popular"`: with `popularItemIds` mocked to return one seeded item's id, that item has `popular === true` and every other item has `popular === false`.
   - `"a made-up x-forwarded-for does not reset the limit"`: 10 wrong logins with `x-real-ip: 1.2.3.4` and a different `x-forwarded-for` each time return 401; the 11th returns 429.
-- [ ] **Step 3: Run** `npx vitest run src/lib/app-api` — both fail.
-- [ ] **Step 4: Fix.** In the menu route move `popular: popular.includes(i.id),` to its own line. In `rateLimit` use `x-real-ip` only, falling back to `"unknown"` (nginx always sets it: `deploy/vps-setup.sh:98`).
-- [ ] **Step 5: Add tests for what already exists:** the full path register → verify → login → order. Assert that the order is priced by the server (`total` equals the seeded item's price × quantity plus tax rules, taken from `public.orders`), that the same `clientId` twice makes one order, that `serviceType: "dine_in"` is saved as type `dine_in`, and that every route returns 404 when `CRSP_DESKTOP=1`.
-- [ ] **Step 6: Run** `npx vitest run src/lib/app-api` — all pass. Commit.
+- [x] **Step 3: Run** `npx vitest run src/lib/app-api` — both fail.
+- [x] **Step 4: Fix.** In the menu route move `popular: popular.includes(i.id),` to its own line. In `rateLimit` use `x-real-ip` only, falling back to `"unknown"` (nginx always sets it: `deploy/vps-setup.sh:98`).
+- [x] **Step 5: Add tests for what already exists:** the full path register → verify → login → order. Assert that the order is priced by the server (`total` equals the seeded item's price × quantity plus tax rules, taken from `public.orders`), that the same `clientId` twice makes one order, that `serviceType: "dine_in"` is saved as type `dine_in`, and that every route returns 404 when `CRSP_DESKTOP=1`.
+- [x] **Step 6: Run** `npx vitest run src/lib/app-api` — all pass. Commit.
 
 ### Task 2: Safe sign-up and working email
 
@@ -70,12 +70,12 @@
 - Produces: `sendCode(email: string, purpose?: "verify" | "reset" | "delete"): Promise<{ devCode?: string }>`. Default `"verify"`. Subjects: "Your CRSP verification code", "Reset your CRSP password", "Delete your CRSP account".
 - Produces: `POST auth/verify` takes `{ email, code, password }`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `"signing up again with someone's email cannot plant a password"`: A registers, B registers the same email with another password, A enters the newest code with A's password → 400 "Please sign up again", and the account is still unverified.
   - `"email limit used up"`: `RESEND_API_KEY` and `MAIL_FROM` set, `fetch` stubbed to return 429 → register answers 502 "Could not send the email. Please try again.", and one minute later the same person can register again.
-- [ ] **Step 2: Run them** — they fail.
-- [ ] **Step 3: Implement.** `verify` compares `password` with the stored hash before it marks the account verified. The app keeps the password typed at sign-up or sign-in in memory only and sends it with the code; it is never written to preferences.
-- [ ] **Step 4: Run** `npx vitest run src/lib/app-api` — pass. Commit.
+- [x] **Step 2: Run them** — they fail.
+- [x] **Step 3: Implement.** `verify` compares `password` with the stored hash before it marks the account verified. The app keeps the password typed at sign-up or sign-in in memory only and sends it with the code; it is never written to preferences.
+- [x] **Step 4: Run** `npx vitest run src/lib/app-api` — pass. Commit.
 - [ ] **Step 5: Owner:** create a free account at resend.com (3,000 emails a month, at most 100 a day; Pro is $20 a month), add `crspofficial.com`, and add the DNS records Resend shows in GoDaddy (the domain's DNS is there). Wait for "Verified".
 - [ ] **Step 6: Owner, on the server:** add `RESEND_API_KEY` and `MAIL_FROM="CRSP <noreply@crspofficial.com>"` to `/etc/crsp.env`. The key is typed on the server, never in chat.
 
@@ -87,18 +87,18 @@
 - Test: `src/lib/app-api/app-api.test.ts`
 
 **Interfaces:**
-- Produces: `currentAccount(req: Request): Promise<Account>` in `accounts.ts`; 401 "Please sign in again" when the token is bad, the account is gone or unverified, or the token is older than `tokens_valid_from`. `me` and both `orders` handlers use it.
+- Produces: `currentAccount(req: Request): Promise<Account>` in `accounts.ts`; 401 "Please sign in again" when the token is bad, the account is gone or unverified, or the token's version is not the account's `token_version`. `me` and both `orders` handlers use it.
 - Produces: `POST auth/forgot { email } → {}`, `POST auth/reset { email, code, password } → { token, user }`, `POST account/delete/request { email } → {}`, `POST account/delete { email, code } → {}`. In development without a mail provider the two request routes also return `devCode`.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
   - `"reset sets the new password and signs out other phones"`: the old token gives 401 on `me`, the old password gives 401, the new one signs in.
   - `"forgot answers the same for an unknown email"`: status 200 and body `{}` for both, with a mail provider configured and `fetch` stubbed.
   - `"delete removes the account but not the order"`: after deletion `me` gives 401, `mobile.accounts` and `mobile.orders` have no row for it, and the row in `public.orders` is unchanged.
   - `"a reset code cannot delete an account"`: 400.
   - `"five wrong codes burn the code"` for reset and delete.
-- [ ] **Step 2: Run them** — they fail.
-- [ ] **Step 3: Implement.** In `ensureTables` add `alter table mobile.accounts add column if not exists tokens_valid_from timestamptz` and `… code_purpose text`. `checkCode` takes the purpose and requires it to match. Reset sets `tokens_valid_from = date_trunc('second', now())` and signs the new token after it. Limits per 10 minutes: forgot 5, reset 20, delete request 5, delete 20.
-- [ ] **Step 4: Run** `npx vitest run src/lib/app-api` — pass. Commit.
+- [x] **Step 2: Run them** — they fail.
+- [x] **Step 3: Implement.** In `ensureTables` add `alter table mobile.accounts add column if not exists token_version int` and `code_purpose text`. `takeCode` takes the purpose and requires it to match. Reset raises `token_version`; tokens carry it. (Changed from a date while building: two sign-ins in the same second could not be told apart.) Limits per 10 minutes: forgot 5, reset 20, delete request 5, delete 20.
+- [x] **Step 4: Run** `npx vitest run src/lib/app-api` — pass. Commit.
 
 ### Task 4: Web pages Google needs
 
@@ -106,10 +106,10 @@
 - Create: `src/app/privacy/page.tsx`, `src/app/delete-account/page.tsx`, `src/app/delete-account/form.tsx`
 - Modify: `src/app/sitemap.ts` (add `/privacy` and `/delete-account`)
 
-- [ ] **Step 1: Write `/privacy`** in plain English, headed "CRSP app and website privacy policy". It states exactly what the code collects: name, email, phone, birthday, password (stored hashed), orders, delivery address, and location only when the customer shares it for a delivery. It says why; that order records are kept for accounts and tax after an account is deleted; that Resend sends the emails; how to delete (link); and contact by `SHOP_PHONE`. **The owner reads and approves the text before deploy.**
-- [ ] **Step 2: Write `/delete-account`**, headed "Delete your CRSP account": email → code → confirm, using the Task 3 routes. It names what is deleted (account, birthday, password, link to past orders) and what is kept (order records).
-- [ ] **Step 3: Check** both pages in the browser at 375 px and desktop width, delete a local test account through the page, and confirm that the home page and till are unchanged.
-- [ ] **Step 4: Run** `npm test` (server tests and performance rules), `npm run lint` and `npm run build` with a clean environment — no new problem. Commit.
+- [x] **Step 1: Write `/privacy`** in plain English, headed "CRSP app and website privacy policy". It states exactly what the code collects: name, email, phone, birthday, password (stored hashed), orders, delivery address, and location only when the customer shares it for a delivery. It says why; that order records are kept for accounts and tax after an account is deleted; that Resend sends the emails; how to delete (link); and contact by `SHOP_PHONE`. **Still open: the owner reads and approves the text before deploy.**
+- [x] **Step 2: Write `/delete-account`**, headed "Delete your CRSP account": email → code → confirm, using the Task 3 routes. It names what is deleted (account, birthday, password, link to past orders) and what is kept (order records).
+- [x] **Step 3: Check** both pages in the browser at 375 px and desktop width, delete a local test account through the page, and confirm that the home page and till are unchanged.
+- [x] **Step 4: Run** `npm test` (server tests and performance rules), `npm run lint` and `npm run build` with a clean environment — no new problem. Commit.
 
 ### Task 5: Put the server part live
 
