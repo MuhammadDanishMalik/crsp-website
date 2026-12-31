@@ -14,7 +14,8 @@ export const GET = handle(async () => {
     categories: menu.categories.map((c) => ({ id: c.id, name: c.name })),
     items: menu.items.map((i) => ({
       id: i.id, categoryId: i.categoryId, name: i.name, description: i.description ?? "", price: i.price, available: i.available,
-      image: (i.image?.startsWith("emoji:") ? appImageOf(i) ?? i.image : i.image || appImageOf(i)) ?? "", // a path, or "emoji:x" popular: popular.includes(i.id),
+      image: (i.image?.startsWith("emoji:") ? appImageOf(i) ?? i.image : i.image || appImageOf(i)) ?? "", // a path, or "emoji:x"
+      popular: popular.includes(i.id),
       groups: i.groups.map((g) => ({ id: g.id, name: g.name, min: g.min, max: g.max, options: g.modifiers.map((m) => ({ id: m.id, name: m.name, priceDelta: m.priceDelta, isDefault: m.isDefault })) })),
     })),
     // Sample content until the shop has real app offers (the app labels it "Sample").

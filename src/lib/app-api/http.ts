@@ -26,13 +26,16 @@ export const body = async <T extends z.ZodType>(req: Request, schema: T): Promis
 
 const hits = new Map<string, number[]>();
 export function rateLimit(req: Request, bucket: string, limit: number, windowMs = 10 * 60_000) {
-  const ip = (req.headers.get("x-forwarded-for") ?? req.headers.get("x-real-ip") ?? "unknown").split(",")[0].trim();
+  const ip = req.headers.get("x-real-ip") ?? "unknown"; // set by nginx; the start of x-forwarded-for can be written by the caller
   const key = `${bucket}:${ip}`, now = Date.now();
   const recent = (hits.get(key) ?? []).filter((t) => now - t < windowMs);
   if (recent.length >= limit) throw new ApiError("Too many attempts. Please wait a few minutes.", 429);
   if (hits.size > 5000) hits.clear();
   hits.set(key, [...recent, now]);
 }
+
+/** Tests only. */
+export const resetLimits = () => hits.clear();
 
 const secret = () => {
   const s = runtimeEnv("SESSION_SECRET");
