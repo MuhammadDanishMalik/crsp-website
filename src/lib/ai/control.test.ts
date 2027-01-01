@@ -169,7 +169,7 @@ describe("the website", () => {
   it("keeps the photo of a deal that gets a new name", async () => {
     const it2 = items.find((i) => /^deal 2\b/i.test(i.name))!;
     await yes("propose_menu_edit", { item: it2.name, newName: "Family Box" });
-    expect(imageOf((await loadPublicMenu()).items.find((i) => i.id === it2.id)!)).toBe("/deals/deal-2.jpg");
+    expect(imageOf((await loadPublicMenu()).items.find((i) => i.id === it2.id)!)).toBe("/deals/v2/deal-2.jpg");
   });
   it("puts the chosen deal under Popular, and goes back to sales", async () => {
     const look = async () => JSON.parse((await call("website_look", {})).text) as { popularCards: string[]; popularChosenBy: string }, five = items.find((i) => /^deal 5\b/i.test(i.name))!.name, before = await look();
