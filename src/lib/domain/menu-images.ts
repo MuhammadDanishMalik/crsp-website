@@ -3,8 +3,8 @@ import type { PosItem } from "@/lib/queries/menu";
 type Named = Pick<PosItem, "name"> & { image?: string | null };
 /** A photo the owner put on this item himself (a path; "emoji:x" is not a photo). */
 export const ownPhoto = (i: Named) => (i.image?.startsWith("/") ? i.image : null);
-/** Clean photo of a deal from the menu card (Deal 1–9). */
-export const dealImage = (name: string) => { const m = /^deal\s*(\d+)/i.exec(name); return m && Number(m[1]) <= 9 ? `/deals/deal-${m[1]}.jpg` : null; };
+/** Clean photo of a deal from the menu card (Deal 1–8 and Kid's Deal 9). New folder, so phones never show an old cached card. */
+export const dealImage = (name: string) => { const m = /^(?:kid'?s\s+)?deal\s*(\d+)/i.exec(name.trim()); return m && Number(m[1]) <= 9 ? `/deals/v2/deal-${m[1]}.jpg` : null; };
 // Drink photos the shop sent (small 256 px files in public/drinks).
 const DRINKS: [RegExp, string][] = [[/mirinda/i, "mirinda-citrus"], [/water/i, "mineral-water"], [/\bcan\b/i, "can-250"], [/1\.5\s*l/i, "bottle-1500"], [/\b1\s*l\b/i, "bottle-1000"], [/350\s*ml/i, "bottle-350"]];
 const drinkImage = (name: string) => { const d = DRINKS.find(([re]) => re.test(name)); return d ? `/drinks/${d[1]}.webp` : null; };
