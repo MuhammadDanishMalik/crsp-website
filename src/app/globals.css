@@ -100,6 +100,12 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 @keyframes crsp-checker { to { transform: translateX(16px); } }
 @media (prefers-reduced-motion: reduce) { .crsp-checker { animation: none; } }
 
+/* Website order page: the rider while the order waits (transform only), and the paper edge of the receipt. */
+.crsp-ride { position: absolute; inset: 0; animation: crsp-ride 3.2s ease-in-out infinite; will-change: transform; }
+@keyframes crsp-ride { 0% { transform: translateX(-32px); } 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .crsp-ride { animation: none; transform: translateX(calc(50% - 15px)); } }
+.crsp-slip { background: linear-gradient(#fffdf6 0 0) top / 100% calc(100% - 8px) no-repeat, conic-gradient(from 135deg at top, #fffdf6 90deg, transparent 0) bottom / 16px 8px repeat-x; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .22)); }
+
 /* ---- AI assistant: working state (streaks move by transform only: cheap on the old shop PC) ---- */
 .ai-shimmer { position: relative; overflow: hidden; background: var(--surface-2); }
 .ai-shimmer::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 14%, transparent), transparent); transform: translateX(-100%); animation: ai-streak 1.5s ease-in-out infinite; }

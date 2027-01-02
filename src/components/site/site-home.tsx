@@ -1,7 +1,7 @@
 "use client";
 import { Poppins } from "next/font/google";
 import { CategoryIcon } from "@/components/pos/icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Clock, Flame, LocateFixed, Star, MapPin, Minus, Phone, Plus, ShoppingBag, X } from "lucide-react";
 import { SHOP_PHONE } from "@/lib/domain/contact";
 import { cardPhoto, dealImage, imageOf, offers, ownPhoto } from "@/lib/domain/menu-images";
@@ -11,8 +11,9 @@ import { computeTotals, lineTotal } from "@/lib/domain/pricing";
 import { deliveryChargeFor } from "@/lib/domain/delivery";
 import { markNoDiscount } from "@/lib/domain/discount-scope";
 import { openingOfferBps, OPENING_OFFER } from "@/lib/domain/opening-offer";
-import { placeWebsiteOrder } from "@/lib/actions/orders";
-import { trackWebsiteOrder, uploadPaymentProof, type TrackedOrder } from "@/lib/actions/website-payment";
+import { uploadPaymentProof } from "@/lib/actions/website-payment";
+import { guestOrders, type Basket } from "@/lib/website/guest-order";
+import { OrderBar, OrderConfirmation, type Shown } from "@/components/site/order-confirmation";
 import { PAY_ACCOUNTS, type PayAccount } from "@/lib/domain/pay-accounts";
 import { lookupWebsitePhone } from "@/lib/actions/website-lookup";
 import { MAX_RADIUS_KM, distanceKm, quoteDelivery } from "@/lib/domain/delivery-zone";
@@ -26,16 +27,34 @@ const RATE_URL = "https://www.google.com/search?kgmid=/g/11nw2dlqx_&hl=en-PK&q=C
 
 type Line = { key: string; itemId: string; name: string; price: number; qty: number; mods: { id: string; name: string; priceDelta: number }[] };
 
-export function SiteHome({ menu, orders, delivery, popular, picks }: { popular: string[]; picks: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; extraPerKm: number } }) {
+export function SiteHome({ menu, orders, delivery, popular, picks }: { popular: string[]; picks: string[]; menu: PublicMenu; orders: { open: boolean; message: string; hours: string; social: SocialLinks }; delivery: { lat: number; lng: number; farFee: number } }) {
   const closed = !orders.open;
   const [cat, setCat] = useState<string>("all");
   const [lines, setLines] = useState<Line[]>([]);
   const [pick, setPick] = useState<PosItem | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkout, setCheckout] = useState(false);
-  const [done, setDone] = useState<null | { orderNo: string; total: number; id?: string; paidWith?: string }>(null);
+  const [done, setDone] = useState<Shown | null>(null);
+  const [bar, setBar] = useState<{ id: string; orderNo: string } | null>(null); // the latest saved order of this phone
+  const [unsure, setUnsure] = useState(false); // an order was sent and we do not know yet whether it arrived
+  const show = useCallback((o: Shown) => { guestOrders.viewing(o.id); setDone(o); }, []);
+  const closeDone = useCallback(() => { guestOrders.viewing(null); setDone(null); }, []);
+  const placed = useCallback((o: Shown) => { setCheckout(false); setUnsure(false); if (o.sameBasket !== false) setLines([]); setBar({ id: o.id, orderNo: o.orderNo }); show(o); }, [show]);
 
-  useEffect(() => { try { const raw = localStorage.getItem("crsp.site.cart"); if (raw) setLines(JSON.parse(raw)); } catch { /* private mode */ } }, []);
+  useEffect(() => {
+    let saved: Line[] = [];
+    try { const raw = localStorage.getItem("crsp.site.cart"); if (raw) setLines((saved = JSON.parse(raw))); } catch { /* private mode */ }
+    setBar(guestOrders.last());
+    if (!guestOrders.attempt()) { // a refresh of the order page shows the order page again, with its state now
+      void guestOrders.reopen().then((o) => { if (o) setDone((now) => now ?? { id: o.id, orderNo: o.receipt.orderNo, total: o.receipt.total, receipt: o.receipt }); });
+      return;
+    }
+    // The page was reloaded or closed while an order was on its way: find out what happened to it.
+    void guestOrders.recover(basketOf(saved, 0)).then((r) => {
+      if (r?.kind === "received") placed(r);
+      else if (r) setUnsure(true);
+    });
+  }, [placed]);
   useEffect(() => { try { localStorage.setItem("crsp.site.cart", JSON.stringify(lines)); } catch { /* private mode */ } }, [lines]);
 
   const catName = useMemo(() => { const c = new Map(menu.categories.map((x) => [x.id, x.name])); const i = new Map(menu.items.map((x) => [x.id, c.get(x.categoryId)])); return (id: string) => i.get(id); }, [menu]);
@@ -173,23 +192,14 @@ export function SiteHome({ menu, orders, delivery, popular, picks }: { popular: 
           </aside>
         </div>
       )}
-      {checkout && <Checkout lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => setCheckout(false)} onDone={(o) => { setCheckout(false); setLines([]); setDone(o); }} />}
-      {!done && <PendingOrderBar />}
-      {done && (
-        <Overlay onClose={() => setDone(null)}>
-          <div className="p-8 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/site/thankyou.png" alt="Thank you" width={420} height={358} className="mx-auto h-auto w-full max-w-sm object-contain" />
-            <h2 className="mt-4 text-2xl font-black">Order #{done.orderNo} received!</h2>
-            <p className="mt-2 text-zinc-600">Our kitchen will confirm your order shortly and call or WhatsApp you. Please keep your phone nearby.</p>
-            {done.paidWith && done.id
-              ? <div className="mt-4"><p className="text-lg font-bold">{formatPKR(done.total)} paid by {done.paidWith}</p><PaymentStatus id={done.id} /></div>
-              : <p className="mt-4 text-lg font-bold">Pay {formatPKR(done.total)} cash on delivery</p>}
-            <a href={RATE_URL} target="_blank" rel="noreferrer" className="btn-shine mt-5 flex h-12 w-full items-center justify-center gap-2 rounded-full border border-amber-300 bg-amber-50 font-bold text-amber-800"><Star size={18} fill="currentColor" />Rate us on Google</a>
-            <button onClick={() => setDone(null)} className="mt-3 h-12 w-full rounded-full bg-zinc-900 font-bold text-white">Done</button>
-          </div>
-        </Overlay>
-      )}
+      {checkout && <Checkout lines={lines} total={totals.total} deliveryCharge={totals.deliveryCharge} shop={delivery} onClose={() => { setCheckout(false); setUnsure(!!guestOrders.attempt()); }} onDone={placed} />}
+      {!done && !checkout && !cartOpen && (unsure ? (
+        <div role="alert" className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-md items-center gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 shadow-xl">
+          <p className="min-w-0 flex-1 text-sm font-bold text-amber-900">We could not confirm your last order.</p>
+          <button onClick={() => setCheckout(true)} className="h-11 shrink-0 rounded-full bg-zinc-900 px-5 text-sm font-bold text-white">Check now</button>
+        </div>
+      ) : bar && <OrderBar key={bar.id} id={bar.id} orderNo={bar.orderNo} onView={show} onDismiss={() => { guestOrders.forgetLast(); setBar(null); }} />)}
+      {done && <OrderConfirmation key={done.id} order={done} onClose={closeDone} rateUrl={RATE_URL} />}
     </div>
   );
 }
@@ -627,7 +637,9 @@ function PickModal({ item, onClose, onAdd }: { item: PosItem; onClose: () => voi
   );
 }
 
-function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; extraPerKm: number }; onClose: () => void; onDone: (o: { orderNo: string; total: number; id?: string; paidWith?: string }) => void }) {
+const basketOf = (lines: Line[], total: number): Basket => ({ total, items: lines.map((l) => ({ name: l.name, qty: l.qty, mods: l.mods.map((m) => m.name) })) });
+
+function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lines: Line[]; total: number; deliveryCharge: number; shop: { lat: number; lng: number; farFee: number }; onClose: () => void; onDone: (o: Shown) => void }) {
   // How the customer pays: cash on delivery (as always) or sending the money first (UBL bank transfer), which staff check before accepting.
   const [payWith, setPayWith] = useState<"cod" | PayAccount["key"]>("cod");
   const [payRef, setPayRef] = useState("");
@@ -638,12 +650,15 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
   const [locMsg, setLocMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [clientId] = useState(() => crypto.randomUUID());
+  // "unsure": sent, but no answer and no way to look: neither success nor failure.
+  const [unsure, setUnsure] = useState(() => !!guestOrders.attempt());
+  const [checked, setChecked] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
 
   // The customer's location is asked for as soon as this window opens: the full address is filled in and the distance decides the delivery charge.
-  const quote = loc ? quoteDelivery(distanceKm(shop, loc), shop.extraPerKm) : null;
-  const grandTotal = total + (quote?.extra ?? 0);
+  const quote = loc ? quoteDelivery(distanceKm(shop, loc), shop.farFee) : null;
+  const charge = quote?.charge ?? deliveryCharge; // beyond 5 km the fixed charge replaces the usual one
+  const grandTotal = total - deliveryCharge + charge;
   const outside = quote?.zone === "outside";
 
   const locate = () => {
@@ -690,26 +705,37 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
     locate();
   };
 
+  const basket = () => basketOf(lines, grandTotal);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true); setErr("");
-    const r = await placeWebsiteOrder({
-      clientId, name: f.name, phone: f.phone, whatsapp: f.whatsapp || undefined, address: f.address, note: f.note || undefined, company: f.company || undefined,
+    setBusy(true); setErr(""); setChecked("");
+    const sent = basket();
+    const r = await guestOrders.send({
+      name: f.name, phone: f.phone, whatsapp: f.whatsapp || undefined, address: f.address, note: f.note || undefined, company: f.company || undefined,
       payWith, payRef: acct ? payRef : undefined, payProof: acct ? proof.url : undefined,
       lat: loc?.lat, lng: loc?.lng, lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.qty, modifierIds: l.mods.map((m) => m.id) })),
-    });
+    }, sent).catch(() => ({ kind: "unknown" as const }));
     setBusy(false);
-    if (!r.ok) return setErr(r.error);
+    if (r.kind === "rejected") { setUnsure(false); return setErr(r.error); }
+    if (r.kind === "unknown") return setUnsure(true);
     try { localStorage.setItem("crsp.site.profile", JSON.stringify({ phone: f.phone.replace(/\D/g, "").slice(-10), name: f.name, whatsapp: f.whatsapp, address: f.address, lat: loc?.lat, lng: loc?.lng })); } catch { /* private mode */ }
-    if (acct) try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: clientId, orderNo: r.orderNo, at: Date.now() })); } catch { /* private mode */ }
-    onDone({ orderNo: r.orderNo, total: r.total, id: clientId, paidWith: acct?.label });
+    onDone({ ...r, basket: sent, paidWith: acct?.label });
   };
+  const checkAgain = async () => {
+    setBusy(true); setChecked("");
+    const r = await guestOrders.recover(basket());
+    setBusy(false);
+    if (r?.kind === "received") return onDone(r);
+    if (!r) return setUnsure(false);
+    setChecked(r.kind === "not-yet" ? "It has not reached us yet. You can safely send it again." : "Still no connection. Check your internet, or call us.");
+  };
+  const close = () => { if (!busy) onClose(); };
   const input = "h-12 w-full rounded-xl border border-zinc-300 bg-white px-3 outline-none focus:border-[#d62828]";
   return (
-    <Overlay onClose={onClose}>
+    <Overlay onClose={close}>
       <form onSubmit={submit}>
         <div className="relative border-b border-zinc-200 bg-white px-4 pb-4 pt-5 text-center">
-          <button type="button" onClick={onClose} aria-label="Close" className="absolute right-3 top-3 rounded-full p-2 hover:bg-zinc-100"><X /></button>
+          <button type="button" onClick={close} aria-label="Close" className="absolute right-3 top-3 rounded-full p-2 hover:bg-zinc-100"><X /></button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/site/map.png" alt="" width={200} height={200} className="mx-auto h-48 w-48 object-contain sm:h-56 sm:w-56" />
           <h2 className="mt-1 text-2xl font-black">Delivery details</h2>
@@ -724,24 +750,33 @@ function Checkout({ lines, total, deliveryCharge, shop, onClose, onDone }: { lin
           {quote && (
             <div className={`rounded-xl p-3 text-sm font-semibold ${outside ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
               {outside ? `You are about ${quote.km} km from our shop. Sorry, we deliver up to ${MAX_RADIUS_KM} km.`
-                : <>About {quote.km} km from our shop{quote.zone === "extra" ? ` · extra delivery for ${quote.extraKm} km: ${formatPKR(quote.extra)}` : " · within our free delivery area"}.
-                  {" "}Delivery: {deliveryCharge + quote.extra === 0 ? "FREE" : formatPKR(deliveryCharge + quote.extra)}{deliveryCharge === 0 && quote.extra === 0 ? " (order over Rs 1000)" : ""}</>}
+                : <>About {quote.km} km from our shop{quote.zone === "far" ? " · more than 5 km away" : ""}.
+                  {" "}Delivery: {charge === 0 ? "FREE" : formatPKR(charge)}{charge === 0 && quote.zone === "near" ? " (order over Rs 1000)" : ""}</>}
             </div>
           )}
           <textarea className={`${input} h-24 py-2`} placeholder="Full delivery address (street, house no., landmark)" value={f.address} onChange={(e) => set("address", e.target.value)} required maxLength={300} />
           <input className={input} placeholder="Note for the kitchen (optional)" value={f.note} onChange={(e) => set("note", e.target.value)} maxLength={200} />
           <input tabIndex={-1} autoComplete="off" aria-hidden className="hidden" value={f.company} onChange={(e) => set("company", e.target.value)} />
           <PaymentChoice amount={grandTotal} payWith={payWith} setPayWith={setPayWith} payRef={payRef} setPayRef={setPayRef} proof={proof} setProof={setProof} />
-          {err && <p className="rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{err}</p>}
-          <button disabled={busy || outside || !loc || !!proof.busy} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : acct ? `Place order · ${formatPKR(grandTotal)} paid by ${acct.label}` : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
-          <p className="text-center text-xs text-zinc-500">{acct ? "Your order is confirmed as soon as we have checked your payment." : "The final amount is confirmed by our kitchen."}</p>
+          {err && <div role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700"><p className="font-black">Your order was not placed</p><p className="font-semibold">{err}</p></div>}
+          {unsure && !busy && (
+            <div role="alert" className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <p className="text-base font-black">Not confirmed yet</p>
+              <p>We could not confirm that your order reached us. Check again, or send it again: it will not be ordered twice.</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void checkAgain()} className="h-11 rounded-full bg-zinc-900 px-5 font-bold text-white">Check again</button>
+                <a href={`tel:${PHONE.replace(/\s/g, "")}`} className="flex h-11 items-center gap-2 rounded-full border border-amber-400 px-4 font-bold"><Phone size={15} />Call us</a>
+              </div>
+              {checked && <p role="status" className="font-semibold">{checked}</p>}
+            </div>
+          )}
+          <button disabled={busy || outside || !loc || !!proof.busy} className={`h-12 w-full rounded-full bg-[#d62828] font-bold text-white disabled:opacity-60 ${busy ? "shimmer-busy" : "btn-shine"}`}>{busy ? "Placing order…" : !loc ? "Share your location to continue" : outside ? "Outside our delivery area" : unsure ? `Send again · ${formatPKR(grandTotal)}` : acct ? `Place order · ${formatPKR(grandTotal)} paid by ${acct.label}` : `Place order · ${formatPKR(grandTotal)} cash on delivery`}</button>
+          <p className="text-center text-xs text-zinc-500">{busy ? "Please keep this page open until you see your order number." : acct ? "Your order is confirmed as soon as we have checked your payment." : "The final amount is confirmed by our kitchen."}</p>
         </div>
       </form>
     </Overlay>
   );
 }
-
-const PENDING_KEY = "crsp.site.paidOrder";
 
 /** Cash on delivery, or pay first by bank transfer to UBL (IBAN) and send the transaction ID + screenshot. */
 function PaymentChoice({ amount, payWith, setPayWith, payRef, setPayRef, proof, setProof }: {
@@ -820,54 +855,4 @@ async function shrinkImage(file: File): Promise<Blob> {
     bmp.close();
     return await new Promise<Blob>((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("no blob"))), "image/jpeg", 0.85));
   } catch { return file; }
-}
-
-const STATUS_TEXT: Record<TrackedOrder["payment"], [string, string]> = {
-  cod: ["Waiting for the kitchen", "bg-amber-50 text-amber-800"],
-  checking: ["Payment being checked: your order is pending", "bg-amber-50 text-amber-800"],
-  confirmed: ["Payment received: your order is confirmed and being prepared", "bg-emerald-50 text-emerald-800"],
-  rejected: ["We could not confirm this payment. Please call or WhatsApp us.", "bg-red-50 text-red-700"],
-};
-
-/** Live state of a paid-first order: checked every 20 s while it is waiting (only while this is on screen). */
-function PaymentStatus({ id, onFinal }: { id: string; onFinal?: (o: TrackedOrder) => void }) {
-  const [o, setO] = useState<TrackedOrder | null>(null);
-  useEffect(() => {
-    let stop = false, timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (document.visibilityState === "visible") {
-        const r = await trackWebsiteOrder(id).catch(() => null);
-        if (stop) return;
-        if (r) { setO(r); if (r.payment === "confirmed" || r.payment === "rejected") { onFinal?.(r); return; } }
-      }
-      timer = setTimeout(tick, 20_000);
-    };
-    void tick();
-    return () => { stop = true; if (timer) clearTimeout(timer); };
-  }, [id, onFinal]);
-  const [text, tone] = STATUS_TEXT[o?.payment ?? "checking"];
-  return <p className={`mt-2 rounded-xl px-3 py-2 text-sm font-bold ${tone}`}>{text}</p>;
-}
-
-/** Coming back to the site after paying: the order's state stays visible at the top until it is decided (or 12 hours pass). */
-function PendingOrderBar() {
-  const [p, setP] = useState<{ id: string; orderNo: string; at: number } | null>(null);
-  const [closed, setClosed] = useState(false);
-  useEffect(() => {
-    try {
-      const v = JSON.parse(localStorage.getItem(PENDING_KEY) ?? "null") as { id: string; orderNo: string; at: number } | null;
-      if (v && Date.now() - v.at < 12 * 3600_000) setP(v); else localStorage.removeItem(PENDING_KEY);
-    } catch { /* private mode */ }
-  }, []);
-  const final = useMemo(() => () => { try { localStorage.removeItem(PENDING_KEY); } catch { /* private mode */ } }, []);
-  if (!p || closed) return null;
-  return (
-    <div className="fixed inset-x-3 bottom-3 z-40 mx-auto max-w-md rounded-2xl border border-zinc-200 bg-white p-3 shadow-xl">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-bold">Your order #{p.orderNo}</p>
-        <button onClick={() => setClosed(true)} aria-label="Close" className="rounded-full p-1 hover:bg-zinc-100"><X size={18} /></button>
-      </div>
-      <PaymentStatus id={p.id} onFinal={final} />
-    </div>
-  );
 }

@@ -8,6 +8,7 @@ import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import { audit } from "@/lib/auth/audit";
 import { PermissionError, readOverride, requirePermission, type Session } from "@/lib/auth/session";
+import { DELIVERY_MAX } from "@/lib/domain/delivery";
 import { cashMistake } from "@/lib/domain/payments";
 import { computeTotals, groupError, type CartLine } from "@/lib/domain/pricing";
 import { pointsEarned } from "@/lib/domain/loyalty";
@@ -22,6 +23,7 @@ import { UserError, type R } from "./_guard";
 const editSchema = z.object({
   keep: z.array(z.object({ orderItemId: z.string().uuid(), quantity: z.number().int().min(0).max(99) })), // 0 = remove the line
   add: z.array(z.object({ itemId: z.string().uuid(), quantity: z.number().int().min(1).max(99), modifierIds: z.array(z.string().uuid()).max(30), note: z.string().max(200).optional() })).max(40),
+  deliveryCharge: z.number().int().min(0).max(DELIVERY_MAX).optional(), // paisa; delivery orders only, left out = unchanged
 });
 const payInput = z.object({ method: z.enum(["cash", "card", "jazzcash", "easypaisa"]), tendered: z.number().int().min(0).optional(), approvalCode: z.string().max(40).optional() });
 
@@ -29,7 +31,7 @@ export type EditLine = { orderItemId: string; name: string; unitPrice: number; q
 export type EditChanges = { added: { name: string; qty: number; mods: string[]; note: string | null }[]; removed: { name: string; qty: number }[] };
 
 /** Everything the edit screen needs: the order's current lines and the menu to add from. */
-export async function loadOrderForEdit(orderId: string): Promise<{ ok: true; orderNo: string; status: string; lines: EditLine[]; menu: PosMenu; blocked: string | null } | { ok: false; error: string }> {
+export async function loadOrderForEdit(orderId: string): Promise<{ ok: true; orderNo: string; status: string; waiting: boolean; deliveryCharge: number | null; lines: EditLine[]; menu: PosMenu; blocked: string | null } | { ok: false; error: string }> {
   try {
     const session = await requirePermission("order.create");
     const db = await getDb();
@@ -42,7 +44,7 @@ export async function loadOrderForEdit(orderId: string): Promise<{ ok: true; ord
     ]);
     const ctx = await loadContext(session, orderId).catch((e) => e as Error);
     return {
-      ok: true, orderNo: o.orderNo, status: o.status, menu, blocked: ctx instanceof Error ? ctx.message : null,
+      ok: true, orderNo: o.orderNo, status: o.status, waiting: o.status === "open" && o.aggregatorName === "Website", deliveryCharge: o.type === "delivery" ? o.deliveryCharge : null, menu, blocked: ctx instanceof Error ? ctx.message : null,
       lines: items.map((i) => ({ orderItemId: i.id, name: i.nameSnapshot, unitPrice: i.unitPrice, quantity: i.quantity, note: i.note, mods: mods.filter((m) => m.orderItemId === i.id).map((m) => m.nameSnapshot) })),
     };
   } catch (e) {
@@ -116,7 +118,7 @@ async function plan(session: Session, orderId: string, raw: unknown) {
   const dominant = ctx.cod ? "cash" : [...ctx.pays].sort((a, b) => b.amount - a.amount)[0]?.method ?? "cash";
   const discount = ctx.discount ? { kind: ctx.discount.kind, value: ctx.discount.value } : null;
   const catOf = await categoryNamesOf([...new Set(lines.map((l) => l.itemId))]);
-  const totals = computeTotals({ lines: markNoDiscount(lines, catOf), discount, orderType: o.type, paymentMethod: dominant, taxRules: await loadTaxRules(o.branchId), serviceChargeBps, deliveryCharge: o.deliveryCharge });
+  const totals = computeTotals({ lines: markNoDiscount(lines, catOf), discount, orderType: o.type, paymentMethod: dominant, taxRules: await loadTaxRules(o.branchId), serviceChargeBps, deliveryCharge: edit.deliveryCharge ?? o.deliveryCharge });
   const diff = ctx.cod ? 0 : totals.total - ctx.paidNet;
   return { edit, ctx, old, oldMods, kept, added, totals, diff, dominant, lines };
 }
@@ -225,7 +227,7 @@ export async function applyOrderEdit(orderId: string, raw: unknown, payment: unk
         }
       }
       await tx.update(s.orders).set({
-        subtotal: totals.subtotal, discountTotal: totals.discountTotal, serviceCharge: totals.serviceCharge, taxTotal: totals.taxTotal, total: totals.total, loyaltyPointsEarned: earned,
+        subtotal: totals.subtotal, discountTotal: totals.discountTotal, serviceCharge: totals.serviceCharge, deliveryCharge: totals.deliveryCharge, taxTotal: totals.taxTotal, total: totals.total, loyaltyPointsEarned: earned,
         amountPaid: ctx.cod ? 0 : totals.total, updatedAt: now,
         ...(reopen && ctx.o.status === "ready" ? { status: "preparing" as const, readyAt: null } : {}),
       }).where(eq(s.orders.id, orderId));
@@ -252,7 +254,7 @@ export async function applyOrderEdit(orderId: string, raw: unknown, payment: unk
       await db.update(s.taxInvoices).set({ state: "pending", authorityInvoiceNo: null, qrPayload: null, attempts: 0, nextRetryAt: null, sentAt: null }).where(eq(s.taxInvoices.id, inv.id));
       await fiscalizeNow(orderId, ctx.o.branchId);
     }
-    await audit(session, { action: "order.items_edit", entity: "order", entityId: orderId, before: { total: ctx.o.total }, after: { total: totals.total, diff, changes }, approverId });
+    await audit(session, { action: "order.items_edit", entity: "order", entityId: orderId, before: { total: ctx.o.total, deliveryCharge: ctx.o.deliveryCharge }, after: { total: totals.total, deliveryCharge: totals.deliveryCharge, diff, changes }, approverId });
     publish(session.branchId, { type: "order.updated", orderId });
     revalidatePath("/orders"); revalidatePath("/admin/orders");
     return { ok: true, changes, newTotal: totals.total, diff, change };

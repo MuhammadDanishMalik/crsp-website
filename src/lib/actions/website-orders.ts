@@ -12,7 +12,7 @@ import { publish } from "@/lib/realtime/bus";
 import { getOpenShift } from "@/lib/queries/shift";
 
 export type WebsiteOrderRow = {
-  orderId: string; orderNo: string; state: "new" | "accepted" | "rejected"; createdAt: string; total: number;
+  orderId: string; orderNo: string; state: "new" | "accepted" | "rejected"; createdAt: string; total: number; deliveryCharge: number;
   customerName: string; address: string; mapsUrl: string | null; note: string | null;
   items: { name: string; qty: number; mods: string[]; note: string | null }[];
   phone: string; whatsapp: string; pickup: boolean; paid: boolean;
@@ -45,7 +45,7 @@ export async function listWebsiteOrders(): Promise<{ ok: true; rows: WebsiteOrde
     const rank = { new: 0, accepted: 1, rejected: 2 } as const;
     const rows: WebsiteOrderRow[] = w.map(({ w: x, o }) => {
       return {
-        orderId: o.id, orderNo: o.orderNo, state: x.state as WebsiteOrderRow["state"], createdAt: o.createdAt.toISOString(), total: o.total,
+        orderId: o.id, orderNo: o.orderNo, state: x.state as WebsiteOrderRow["state"], createdAt: o.createdAt.toISOString(), total: o.total, deliveryCharge: o.deliveryCharge,
         customerName: o.customerName ?? "", address: o.deliveryAddress ?? "", mapsUrl: x.lat != null && x.lng != null ? `https://www.google.com/maps?q=${x.lat},${x.lng}` : null, note: x.note,
         items: items.filter((i) => i.orderId === o.id).map((i) => ({ name: i.nameSnapshot, qty: i.quantity, note: i.note, mods: mods.filter((m) => m.orderItemId === i.id).map((m) => m.nameSnapshot) })),
         pickup: o.type !== "delivery", paid: o.status === "completed",

@@ -135,7 +135,7 @@ export async function setup(session: Session) {
   return {
     shop: biz?.[0] && { name: biz[0].name, serviceChargePercent: n((biz[0].settings as { serviceChargeBps?: number } | null)?.serviceChargeBps) / 100 }, websiteOrders: website && { open: website.open, hours: website.hours, messageWhenClosed: website.message },
     paymentMethods: methods, taxRules: taxes?.map((t) => ({ name: t.name, percent: t.rateBps / 100, active: t.isActive, includedInPrice: t.isInclusive, orderTypes: t.appliesToOrderTypes, paymentMethods: t.appliesToPaymentMethods })),
-    delivery: delivery && { extraPerKm: money(delivery.extraPerKm), shopLocationSet: delivery.confirmed }, deliveryZones: zones?.map((z) => ({ name: z.name, charge: money(z.charge), minimumOrder: money(z.minOrder), minutes: z.etaMinutes, active: z.isActive })),
+    delivery: delivery && { chargeBeyond5Km: money(delivery.farFee), shopLocationSet: delivery.confirmed }, deliveryZones: zones?.map((z) => ({ name: z.name, charge: money(z.charge), minimumOrder: money(z.minOrder), minutes: z.etaMinutes, active: z.isActive })),
     loyalty: loyalty?.[0] && { active: loyalty[0].isActive, pointsPer100Rupees: n(loyalty[0].earnPerRupee) * 100, pointWorth: money(loyalty[0].pointValuePaisa), minimumToUse: loyalty[0].minRedeemPoints },
     promoCodes: promos?.map((d) => ({ name: d.name, code: d.code, value: d.kind === "percent" ? `${d.value / 100}%` : money(d.value), used: d.usedCount, active: d.isActive })),
     tills: terminals?.map((t) => ({ name: t.name, active: t.active, lastSeen: t.seen?.toISOString().slice(0, 10) })), printers, kitchenStations: stations?.map((x) => ({ name: x.name, lateAfterMinutes: x.lateSeconds / 60 })), branches,

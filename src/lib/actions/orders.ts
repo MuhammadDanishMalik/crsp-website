@@ -57,7 +57,7 @@ export async function createOrder(raw: unknown): Promise<Ok | Err> {
 }
 class OrderError extends Error {}
 
-type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string; deliveryExtra?: number;
+type WebsiteMeta = { whatsapp?: string; lat?: number; lng?: number; locationText?: string; note?: string;
   /** paid before delivery (Easypaisa / bank): waits as "pending verification" until staff check it and accept the order */
   prepaid?: { method: "easypaisa" | "bank_transfer"; ref: string; proof?: string } };
 
@@ -215,7 +215,7 @@ async function createOrderInner(raw: unknown, ctx?: { session: Session; website:
     redeemedPoints = Math.min(input.redeemPoints, allowed);
     loyaltyDiscount = redeemValue(redeemedPoints, base.subtotal - base.discountTotal, loyalty);
   }
-  const totals = computeTotals({ lines: pricedLines, discount, orderType: input.type, paymentMethod: dominant, taxRules, serviceChargeBps, deliveryCharge: off ? 0 : deliveryChargeFor(input.type, subtotal, input.deliveryCharge) + (ctx?.website?.deliveryExtra ?? 0), loyaltyDiscount });
+  const totals = computeTotals({ lines: pricedLines, discount, orderType: input.type, paymentMethod: dominant, taxRules, serviceChargeBps, deliveryCharge: off ? 0 : deliveryChargeFor(input.type, subtotal, input.deliveryCharge), loyaltyDiscount });
 
   const paid = input.payments.reduce((a, p) => a + p.amount, 0);
   if (!cod && paid < totals.total) throw new OrderError("Payments do not cover the total");
@@ -378,10 +378,23 @@ const websiteOrderSchema = z.object({
   company: z.string().max(0).optional(), // honeypot: real visitors leave it empty
 });
 
+/** A website order that is already saved under this id: a retry is answered with it, never saved again. */
+async function savedWebsiteOrder(id: string): Promise<Ok | null> {
+  const db = await getDb();
+  const [o] = await db.select({ orderNo: s.orders.orderNo, total: s.orders.total }).from(s.websiteOrders)
+    .innerJoin(s.orders, eq(s.orders.id, s.websiteOrders.orderId)).where(eq(s.websiteOrders.orderId, id));
+  return o ? { ok: true, orderId: id, orderNo: o.orderNo, total: o.total, change: 0 } : null;
+}
+
 /** Public (no login): an order from the website. Priced on the server like any sale, then waits for the kitchen to accept it. */
-export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
+export async function placeWebsiteOrder(raw: unknown): Promise<Ok | (Err & { unknown?: boolean })> {
+  let clientId: string | undefined;
   try {
     const v = websiteOrderSchema.parse(raw);
+    clientId = v.clientId;
+    // Before every other rule: an order that is saved stays "received" even if ordering has closed since, or it was the third waiting one.
+    const before = await savedWebsiteOrder(v.clientId);
+    if (before) return before;
     const status = await websiteOrderStatus();
     if (!status.open) return { ok: false, error: status.message };
     const db = await getDb();
@@ -414,7 +427,7 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     // Delivery area: needs the customer's shared location; the distance decides the extra charge (computed here, never trusted from the page).
     if (v.lat == null || v.lng == null) return { ok: false, error: "Please share your location (tap “Use my current location”) so we can check that we deliver to you." };
     const cfg = await deliveryConfig();
-    const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.extraPerKm);
+    const quote = quoteDelivery(distanceKm(cfg, { lat: v.lat, lng: v.lng }), cfg.farFee);
     if (quote.zone === "outside") return { ok: false, error: `Sorry, you are about ${quote.km} km away. We deliver up to ${MAX_RADIUS_KM} km from the shop.` };
     const loc = `https://www.google.com/maps?q=${v.lat},${v.lng}`;
     const acct = v.payWith === "cod" ? null : payAccount(v.payWith);
@@ -423,13 +436,18 @@ export async function placeWebsiteOrder(raw: unknown): Promise<Ok | Err> {
     const prepaid = acct ? { method: acct.method, ref: v.payRef!.replace(/\s/g, ""), proof: v.payProof } : undefined;
     const payNote = acct ? `PAID BY ${acct.label.toUpperCase()} · TID ${prepaid!.ref}${v.payProof ? " · screenshot sent" : ""} · CHECK BEFORE ACCEPTING` : "";
     return await createOrderInner({
-      clientId: v.clientId, type: "delivery", customerPhone: phone, customerName: v.name, deliveryAddress: v.address,
+      clientId: v.clientId, type: "delivery", customerPhone: phone, customerName: v.name, deliveryAddress: v.address, deliveryCharge: quote.charge ?? undefined,
       lines: v.lines.map((l) => ({ ...l, modifierIds: l.modifierIds })), discount: null, payments: [], cod: true,
-    }, { session, website: { whatsapp, lat: v.lat, lng: v.lng, locationText: loc, note: [payNote, `${quote.km} km from the shop${quote.extra ? `, extra delivery Rs ${quote.extra / 100}` : ""}`, v.note].filter(Boolean).join(" · "), deliveryExtra: quote.extra, prepaid } });
+    }, { session, website: { whatsapp, lat: v.lat, lng: v.lng, locationText: loc, note: [payNote, `${quote.km} km from the shop${quote.charge != null ? `, delivery Rs ${quote.charge / 100}` : ""}`, v.note].filter(Boolean).join(" · "), prepaid } });
   } catch (e) {
     if (e instanceof z.ZodError) return { ok: false, error: e.issues[0]?.message ?? "Please check your details" };
     if (e instanceof OrderError || e instanceof PermissionError) return { ok: false, error: e.message };
     console.error(e);
+    // It may have been saved all the same: the same request arriving twice, or a failure after the save.
+    if (clientId) {
+      try { const saved = await savedWebsiteOrder(clientId); if (saved) return saved; }
+      catch { return { ok: false, unknown: true, error: "We could not check your order. Please call us." }; }
+    }
     return { ok: false, error: "Could not place the order. Please try again or call us." };
   }
 }

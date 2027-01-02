@@ -6,11 +6,12 @@ export type OrderType = "dine_in" | "takeaway" | "delivery" | "drive_thru" | "on
 export type CartDiscount = { kind: "percent" | "fixed"; value: number; reason?: string; code?: string; label?: string; overrideToken?: string };
 
 /** Set while an already-rung order is being changed on the till: its existing lines (with the quantities now chosen) — new items live in `lines`. */
-export type EditSession = { orderId: string; orderNo: string; lines: EditLine[]; qty: Record<string, number> };
+export type EditSession = { orderId: string; orderNo: string; lines: EditLine[]; qty: Record<string, number>; /** paisa as saved; null when it is not a delivery */ savedCharge: number | null; charge: number | null; /** website order nobody accepted yet: nothing is printed */ waiting: boolean };
 
 type State = {
   edit: EditSession | null;
-  startEdit: (e: { orderId: string; orderNo: string; lines: EditLine[] }) => void;
+  startEdit: (e: { orderId: string; orderNo: string; lines: EditLine[]; deliveryCharge: number | null; waiting: boolean }) => void;
+  setEditCharge: (paisa: number) => void;
   setEditQty: (orderItemId: string, qty: number) => void;
   lines: CartLine[];
   orderType: OrderType;
@@ -31,7 +32,7 @@ type State = {
   setQty: (key: string, qty: number) => void;
   setNote: (key: string, note: string) => void;
   remove: (key: string) => void;
-  set: (p: Partial<Omit<State, "lines" | "add" | "setQty" | "setNote" | "remove" | "clear" | "set" | "edit" | "startEdit" | "setEditQty">>) => void;
+  set: (p: Partial<Omit<State, "lines" | "add" | "setQty" | "setNote" | "remove" | "clear" | "set" | "edit" | "startEdit" | "setEditQty" | "setEditCharge">>) => void;
   clear: () => void;
 };
 
@@ -55,7 +56,8 @@ export const useCart = create<State>((set) => ({
   setQty: (key, qty) => set((st) => ({ lines: qty <= 0 ? st.lines.filter((l) => l.key !== key) : st.lines.map((l) => (l.key === key ? { ...l, quantity: Math.min(99, qty) } : l)) })),
   setNote: (key, note) => set((st) => ({ lines: st.lines.map((l) => (l.key === key ? { ...l, note } : l)) })),
   remove: (key) => set((st) => ({ lines: st.lines.filter((l) => l.key !== key) })),
-  startEdit: (e) => set(() => ({ ...fresh(), edit: { orderId: e.orderId, orderNo: e.orderNo, lines: e.lines, qty: Object.fromEntries(e.lines.map((l) => [l.orderItemId, l.quantity])) } })),
+  startEdit: (e) => set(() => ({ ...fresh(), edit: { orderId: e.orderId, orderNo: e.orderNo, lines: e.lines, qty: Object.fromEntries(e.lines.map((l) => [l.orderItemId, l.quantity])), savedCharge: e.deliveryCharge, charge: e.deliveryCharge, waiting: e.waiting } })),
+  setEditCharge: (paisa) => set((st) => (st.edit ? { edit: { ...st.edit, charge: paisa } } : {})),
   setEditQty: (id, qty) => set((st) => (st.edit ? { edit: { ...st.edit, qty: { ...st.edit.qty, [id]: Math.max(0, Math.min(99, qty)) } } } : {})),
   set: (p) => set(p),
   clear: () => set((st) => ({ ...fresh(), orderType: st.orderType })),
