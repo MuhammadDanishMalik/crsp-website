@@ -11,3 +11,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## RULES: speed and offline selling (read first)
 
 Before touching ANY screen, timer, live update, list, sound, printing, sync, desktop app or deploy script, read and follow `docs/PERFORMANCE.md`. The shop must keep selling with no internet, and speed must never get worse. `npm test` enforces part of it.
+
+## Android customer app
+
+Before touching `android/` or `/api/app/*`, read `android/RULES.md`.

@@ -4,12 +4,9 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { headers } from "next/headers";
-import { and, eq, inArray } from "drizzle-orm";
-import { getDb } from "@/lib/db/client";
-import * as s from "@/lib/db/schema";
 
 /**
- * Public (no login): the website customer's payment screenshot, and the status of their order.
+ * Public (no login): the website customer's payment screenshot.
  * Screenshots are stored like other uploads and can only be opened by signed-in staff (/api/uploads/…).
  */
 const UPLOAD_DIR = path.join(process.env["CRSP_DATA_DIR"] ?? path.join(process.cwd(), ".data"), "uploads");
@@ -46,21 +43,4 @@ export async function uploadPaymentProof(form: FormData): Promise<{ ok: true; ur
   const name = `${crypto.randomUUID()}.${ext}`;
   await fs.writeFile(path.join(UPLOAD_DIR, name), buf);
   return { ok: true, url: `/api/uploads/${name}` };
-}
-
-export type TrackedOrder = { orderNo: string; state: "new" | "accepted" | "rejected"; payment: "cod" | "checking" | "confirmed" | "rejected" };
-
-/** The customer's own order (the id is the random one their browser made, so nobody can guess another order). */
-export async function trackWebsiteOrder(orderId: string): Promise<TrackedOrder | null> {
-  if (!/^[0-9a-f-]{36}$/i.test(orderId)) return null;
-  if (!(await allowed("track", 120, 60 * 60_000))) return null;
-  const db = await getDb();
-  const [row] = await db.select({ state: s.websiteOrders.state, orderNo: s.orders.orderNo }).from(s.websiteOrders)
-    .innerJoin(s.orders, eq(s.orders.id, s.websiteOrders.orderId)).where(eq(s.websiteOrders.orderId, orderId));
-  if (!row) return null;
-  const [pay] = await db.select({ status: s.payments.status }).from(s.payments)
-    .where(and(eq(s.payments.orderId, orderId), inArray(s.payments.method, ["easypaisa", "bank_transfer"]))).limit(1);
-  const state = row.state as TrackedOrder["state"];
-  const payment: TrackedOrder["payment"] = !pay ? "cod" : state === "rejected" ? "rejected" : pay.status === "confirmed" ? "confirmed" : "checking";
-  return { orderNo: row.orderNo, state, payment };
 }

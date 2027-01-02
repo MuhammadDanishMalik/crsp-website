@@ -6,6 +6,7 @@ import { formatPKR } from "@/lib/domain/money";
 import type { PosItem, PosMenu } from "@/lib/queries/menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DeliveryChargeField } from "./delivery-charge-field";
 import { Modal } from "@/components/ui/modal";
 import { ModifierSheet } from "@/app/(pos)/order/modifier-sheet";
 import { OverrideDialog } from "@/app/(pos)/order/override-dialog";
@@ -16,10 +17,11 @@ type PayMethod = "cash" | "card" | "jazzcash" | "easypaisa";
 
 /** Change what is on an order that was already rung and printed: add items, change quantities, remove items. */
 export function EditItemsDialog({ orderId, onClose, onDone }: { orderId: string; onClose: () => void; onDone: (r: { changes: EditChanges }) => void }) {
-  const [data, setData] = useState<null | { orderNo: string; status: string; lines: EditLine[]; menu: PosMenu; blocked: string | null }>(null);
+  const [data, setData] = useState<null | { orderNo: string; status: string; deliveryCharge: number | null; lines: EditLine[]; menu: PosMenu; blocked: string | null }>(null);
   const [loadErr, setLoadErr] = useState("");
   const [qty, setQty] = useState<Record<string, number>>({});
   const [added, setAdded] = useState<NewLine[]>([]);
+  const [charge, setCharge] = useState<number | null>(null); // paisa; null when it is not a delivery
   const [cat, setCat] = useState("");
   const [sheet, setSheet] = useState<PosItem | null>(null);
   const [preview, setPreview] = useState<EditPreview | null>(null);
@@ -35,7 +37,7 @@ export function EditItemsDialog({ orderId, onClose, onDone }: { orderId: string;
     loadOrderForEdit(orderId).then((r) => {
       if (!on) return;
       if (!r.ok) return setLoadErr(r.error);
-      setData(r); setQty(Object.fromEntries(r.lines.map((l) => [l.orderItemId, l.quantity]))); setCat(r.menu.categories[0]?.id ?? "");
+      setData(r); setCharge(r.deliveryCharge); setQty(Object.fromEntries(r.lines.map((l) => [l.orderItemId, l.quantity]))); setCat(r.menu.categories[0]?.id ?? "");
     });
     return () => { on = false; };
   }, [orderId]);
@@ -43,7 +45,8 @@ export function EditItemsDialog({ orderId, onClose, onDone }: { orderId: string;
   const payload = useMemo(() => data ? ({
     keep: data.lines.map((l) => ({ orderItemId: l.orderItemId, quantity: qty[l.orderItemId] ?? l.quantity })),
     add: added.map((a) => ({ itemId: a.itemId, quantity: a.quantity, modifierIds: a.modifierIds })),
-  }) : null, [data, qty, added]);
+    deliveryCharge: charge ?? undefined,
+  }) : null, [data, qty, added, charge]);
 
   useEffect(() => {
     if (!payload || data?.blocked) return;
@@ -52,7 +55,7 @@ export function EditItemsDialog({ orderId, onClose, onDone }: { orderId: string;
     return () => { on = false; clearTimeout(t); };
   }, [payload, orderId, data?.blocked]);
 
-  const changed = !!data && (added.length > 0 || data.lines.some((l) => (qty[l.orderItemId] ?? l.quantity) !== l.quantity));
+  const changed = !!data && (added.length > 0 || charge !== data.deliveryCharge || data.lines.some((l) => (qty[l.orderItemId] ?? l.quantity) !== l.quantity));
   const diff = preview?.ok ? preview.diff : 0;
 
   const apply = (token?: string) => start(async () => {
@@ -116,6 +119,7 @@ export function EditItemsDialog({ orderId, onClose, onDone }: { orderId: string;
             </div>
 
             <div className="mt-4 rounded-2xl bg-surface-2 p-4">
+              {charge != null && <DeliveryChargeField value={charge} onChange={setCharge} />}
               {preview && !preview.ok && <p className="text-danger">{preview.error}</p>}
               {preview?.ok && (<>
                 <div className="flex justify-between text-sm text-muted"><span>Was</span><span className="tabular-nums">{formatPKR(preview.oldTotal)}</span></div>

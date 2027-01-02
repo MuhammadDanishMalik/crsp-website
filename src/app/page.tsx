@@ -46,7 +46,7 @@ export default async function HomePage(props: {
       {/* opening screen: once per visit (the script skips it before the first paint for a visitor who has seen it) */}
       <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
       <Splash />
-      <SiteHome popular={popular} picks={look.picks} menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, extraPerKm: delivery.extraPerKm }} />
+      <SiteHome popular={popular} picks={look.picks} menu={menu} orders={status} delivery={{ lat: delivery.lat, lng: delivery.lng, farFee: delivery.farFee }} />
     </>
   );
 }

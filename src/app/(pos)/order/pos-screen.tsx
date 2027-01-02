@@ -61,7 +61,7 @@ export function PosScreen({ menu, me, shiftOpenedAt, offline }: PosProps) {
     void loadOrderForEdit(id).then((r) => {
       if (!r.ok) return setToast(r.error);
       if (r.blocked) return setToast(r.blocked);
-      useCart.getState().startEdit({ orderId: id, orderNo: r.orderNo, lines: r.lines });
+      useCart.getState().startEdit({ orderId: id, orderNo: r.orderNo, lines: r.lines, deliveryCharge: r.deliveryCharge, waiting: r.waiting });
     });
   };
   // Orders page → "Edit": /order?edit=<id>, then the address bar is cleaned.

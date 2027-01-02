@@ -7,6 +7,7 @@ import { useCart } from "@/lib/stores/cart";
 import { formatPKR } from "@/lib/domain/money";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DeliveryChargeField } from "@/components/orders/delivery-charge-field";
 import { OverrideDialog } from "./override-dialog";
 import { printReceipt } from "./pay-dialog";
 import { cn } from "@/lib/utils";
@@ -63,8 +64,9 @@ export function EditFooter({ onDone }: { onDone: (msg: string) => void }) {
   const payload = useMemo(() => ({
     keep: e.lines.map((l) => ({ orderItemId: l.orderItemId, quantity: e.qty[l.orderItemId] ?? l.quantity })),
     add: cart.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, modifierIds: l.modifiers.map((m) => m.id), note: l.note || undefined })),
-  }), [e.lines, e.qty, cart.lines]);
-  const changed = cart.lines.length > 0 || e.lines.some((l) => (e.qty[l.orderItemId] ?? l.quantity) !== l.quantity);
+    deliveryCharge: e.charge ?? undefined,
+  }), [e.lines, e.qty, e.charge, cart.lines]);
+  const changed = cart.lines.length > 0 || e.charge !== e.savedCharge || e.lines.some((l) => (e.qty[l.orderItemId] ?? l.quantity) !== l.quantity);
 
   useEffect(() => {
     let on = true;
@@ -79,12 +81,14 @@ export function EditFooter({ onDone }: { onDone: (msg: string) => void }) {
     const r = await applyOrderEdit(e.orderId, payload, pay, token);
     if (!r.ok) { if (r.error === "Manager approval required") return setNeedManager(true); return setError(r.error); }
     let msg = `Order #${e.orderNo} updated`;
-    try { const pm = await printReceipt(e.orderId, false, r.changes ?? { added: [], removed: [] }); if (pm) msg = pm; } catch { msg += " (printing failed)"; }
+    const food = !!r.changes && r.changes.added.length + r.changes.removed.length > 0; // only the charge changed: no slip for the kitchen
+    if (!e.waiting) try { const pm = await printReceipt(e.orderId, !food, food ? r.changes : undefined); if (pm) msg = pm; } catch { msg += " (printing failed)"; }
     cart.clear(); router.refresh(); onDone(msg);
   });
 
   return (
     <div className="space-y-1 border-t border-border p-4 pb-14 text-base">
+      {e.charge != null && <DeliveryChargeField value={e.charge} onChange={cart.setEditCharge} />}
       {preview && !preview.ok && <p className="text-danger">{preview.error}</p>}
       {preview?.ok && (<>
         <div className="flex justify-between text-sm text-muted"><span>Was</span><span className="tabular-nums">{formatPKR(preview.oldTotal)}</span></div>
@@ -103,7 +107,7 @@ export function EditFooter({ onDone }: { onDone: (msg: string) => void }) {
       <Button variant="success" size="xl" className="mt-2 w-full text-xl" disabled={pending || !changed || !preview?.ok} onClick={() => apply()}>
         {pending ? "Saving…" : preview?.ok && preview.needsApproval ? "Update order (manager PIN)" : "Update order"}
       </Button>
-      <p className="text-xs text-muted">The kitchen gets a change slip (what to add / stop) and the receipt prints again.</p>
+      <p className="text-xs text-muted">{e.waiting ? "Nothing prints now: accept the order on the Website tab to print it." : "The kitchen gets a change slip when food changed, and the receipt prints again."}</p>
       {needManager && <OverrideDialog permission="order.edit_sent" title="Changing a printed order needs manager approval" onClose={() => setNeedManager(false)} onApproved={(t) => { setNeedManager(false); apply(t); }} />}
     </div>
   );

@@ -93,6 +93,10 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                       className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#25D366] font-bold text-white"><WhatsAppIcon size={22} />Chat on WhatsApp · {o.whatsapp}</a>
                   </div>
                 </div>
+                {!o.pickup && <p className="mt-3 flex justify-between text-sm"><span className="text-muted">Delivery charge (in the total)</span><b className="tabular-nums">{o.deliveryCharge ? formatPKR(o.deliveryCharge) : "Free"}</b></p>}
+                {o.state === "new" && !o.prepaid && (
+                  <Button variant="secondary" size="lg" className="mt-3 w-full" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />{o.pickup ? "Edit items" : "Edit items / delivery charge"}</Button>
+                )}
                 {o.state === "new" && (
                   <div className="mt-3 grid grid-cols-[1fr_auto] gap-2">
                     <Button variant="success" size="lg" disabled={busy} onClick={() => { if (!o.prepaid || confirm(`Did ${formatPKR(o.total)} arrive in ${o.prepaid.method} with transaction ID ${o.prepaid.ref}?`)) decide(o.orderId, "accept"); }}>{o.prepaid ? "Payment received · Accept order" : "Accept order"}</Button>
@@ -104,7 +108,7 @@ export function WebsiteTab({ onEdit }: { onEdit: (orderId: string) => void }) {
                     {o.pickup && (o.paid
                       ? <p className="flex h-12 items-center justify-center rounded-xl bg-success/15 font-bold text-success sm:col-span-2">Collected and paid</p>
                       : <Button variant="success" size="lg" className="sm:col-span-2" disabled={busy} onClick={() => startBusy(async () => { const r = await markPickupPaid(o.orderId); setMsg(r.ok ? `#${o.orderNo} paid and collected` : r.error); await refresh(); })}>Customer paid {formatPKR(o.total)} · collected</Button>)}
-                    <Button variant={o.pickup ? "secondary" : "success"} size="lg" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />Edit items</Button>
+                    <Button variant={o.pickup ? "secondary" : "success"} size="lg" disabled={busy} onClick={() => { setOpen(false); onEdit(o.orderId); }}><Pencil size={18} />{o.pickup ? "Edit items" : "Edit items / delivery charge"}</Button>
                     <Button variant="secondary" size="lg" disabled={busy} onClick={() => setDetails(o)}><User size={18} />{o.pickup ? "Edit name / phone" : "Edit name / phone / address"}</Button>
                     <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, false)}><Printer size={18} />Print kitchen + receipt</Button>
                     <Button variant="secondary" size="lg" disabled={busy} onClick={() => print(o.orderId, true)}><Printer size={18} />Receipt only</Button>

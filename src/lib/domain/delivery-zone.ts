@@ -1,16 +1,16 @@
 /**
  * Website delivery area. The distance is the straight line from the shop to the customer's shared location.
  *   up to 5 km  : no distance charge (the order-value rule applies: Rs 100 under Rs 1000, free from Rs 1000)
- *   5 to 10 km  : the same, PLUS an extra charge for every started km beyond 5
+ *   5 to 10 km  : one flat charge (Rs 200) whatever the order is worth, instead of the order-value rule
  *   over 10 km  : not delivered
  */
 export const FREE_RADIUS_KM = 5;
 export const MAX_RADIUS_KM = 10;
-export const DEFAULT_EXTRA_PER_KM = 3_000; // paisa (Rs 30), changeable in Admin → Settings
+export const DEFAULT_FAR_FEE = 20_000; // paisa (Rs 200), changeable in Admin → Settings
 /** Used until the owner presses "Set shop location" in Settings: the centre of Mianwali. */
 export const DEFAULT_SHOP = { lat: 32.5794, lng: 71.5353 };
 
-export type DeliveryConfig = { lat: number; lng: number; extraPerKm: number; confirmed: boolean };
+export type DeliveryConfig = { lat: number; lng: number; farFee: number; confirmed: boolean };
 
 /** Straight-line distance in km between two points (haversine). */
 export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
@@ -19,13 +19,13 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
   return 6371 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-export type DeliveryQuote = { km: number; zone: "free" | "extra" | "outside"; extraKm: number; extra: number };
+/** `charge` (paisa) replaces the order-value rule; null means that rule applies. */
+export type DeliveryQuote = { km: number; zone: "near" | "far" | "outside"; charge: number | null };
 
-/** What the distance adds to the delivery charge (paisa). */
-export function quoteDelivery(km: number, extraPerKm: number): DeliveryQuote {
+/** What the distance means for the delivery charge. */
+export function quoteDelivery(km: number, farFee: number): DeliveryQuote {
   const rounded = Math.round(km * 10) / 10;
-  if (rounded > MAX_RADIUS_KM) return { km: rounded, zone: "outside", extraKm: 0, extra: 0 };
-  if (rounded <= FREE_RADIUS_KM) return { km: rounded, zone: "free", extraKm: 0, extra: 0 };
-  const extraKm = Math.ceil(rounded - FREE_RADIUS_KM);
-  return { km: rounded, zone: "extra", extraKm, extra: extraKm * extraPerKm };
+  if (rounded > MAX_RADIUS_KM) return { km: rounded, zone: "outside", charge: null };
+  if (rounded <= FREE_RADIUS_KM) return { km: rounded, zone: "near", charge: null };
+  return { km: rounded, zone: "far", charge: farFee };
 }

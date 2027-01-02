@@ -6,7 +6,7 @@ import { getDb } from "@/lib/db/client";
 import * as s from "@/lib/db/schema";
 import type { Nutrition } from "@/lib/domain/nutrition";
 import { loadNutritionMaps } from "./nutrition";
-import { DEFAULT_EXTRA_PER_KM, DEFAULT_SHOP, type DeliveryConfig } from "@/lib/domain/delivery-zone";
+import { DEFAULT_FAR_FEE, DEFAULT_SHOP, type DeliveryConfig } from "@/lib/domain/delivery-zone";
 import type { SocialLinks } from "@/lib/domain/social";
 import { siteLook } from "./site-look";
 
@@ -130,13 +130,13 @@ export async function categoryNamesOf(itemIds: string[]): Promise<(itemId: strin
   return (id) => map.get(id);
 }
 
-/** Where the shop is and what each extra km costs (Admin → Settings). `confirmed` is false until the owner has set the shop's real location. */
+/** Where the shop is and the delivery charge beyond 5 km (Admin → Settings). `confirmed` is false until the owner has set the shop's real location. */
 export async function deliveryConfig(): Promise<DeliveryConfig> {
   const db = await getDb();
   const [b] = await db.select().from(s.business).limit(1);
-  const st = (b?.settings ?? {}) as { shopLat?: number; shopLng?: number; deliveryExtraPerKm?: number };
+  const st = (b?.settings ?? {}) as { shopLat?: number; shopLng?: number; deliveryFarFee?: number };
   const ok = typeof st.shopLat === "number" && typeof st.shopLng === "number";
-  return { lat: ok ? st.shopLat! : DEFAULT_SHOP.lat, lng: ok ? st.shopLng! : DEFAULT_SHOP.lng, extraPerKm: typeof st.deliveryExtraPerKm === "number" ? st.deliveryExtraPerKm : DEFAULT_EXTRA_PER_KM, confirmed: ok };
+  return { lat: ok ? st.shopLat! : DEFAULT_SHOP.lat, lng: ok ? st.shopLng! : DEFAULT_SHOP.lng, farFee: typeof st.deliveryFarFee === "number" ? st.deliveryFarFee : DEFAULT_FAR_FEE, confirmed: ok };
 }
 
 /** Shown on the website; changeable in Admin → Settings → Website orders. */

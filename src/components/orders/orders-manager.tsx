@@ -1239,7 +1239,7 @@ export function OrdersManager({ orders: loaded, can, reasons, context = "pos", p
               )}
               {selectedOrder.status !== "voided" && selectedOrder.status !== "refunded" && (
                 <Button variant="secondary" size="md" className="flex-1 text-xs font-bold" onClick={() => { const o = selectedOrder; setSelectedOrder(null); openEdit(o); }}>
-                  Edit items
+                  {selectedOrder.type === "delivery" ? "Edit items / delivery charge" : "Edit items"}
                 </Button>
               )}
               {selectedOrder.status !== "voided" && (
@@ -1298,7 +1298,7 @@ export function OrdersManager({ orders: loaded, can, reasons, context = "pos", p
 
       {editItems && (
         <EditItemsDialog orderId={editItems.id} onClose={() => setEditItems(null)}
-          onDone={({ changes }) => { const id = editItems.id; setEditItems(null); router.refresh(); startTransition(async () => { try { showToast((await printReceipt(id, false, changes)) || "Order updated", "success"); } catch { showToast("Order updated, but printing failed", "error"); } }); }} />
+          onDone={({ changes }) => { const id = editItems.id; setEditItems(null); router.refresh(); startTransition(async () => { try { showToast((await (changes.added.length + changes.removed.length ? printReceipt(id, false, changes) : printReceipt(id, true))) || "Order updated", "success"); } catch { showToast("Order updated, but printing failed", "error"); } }); }} />
       )}
       {editCustomer && (
         <EditCustomerDialog orderId={editCustomer.id} orderNo={editCustomer.no} initial={{ name: editCustomer.customerName ?? "", phone: editCustomer.customerPhone ?? "", address: editCustomer.deliveryAddress ?? "" }}
